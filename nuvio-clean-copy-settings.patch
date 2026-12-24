@@ -95,8 +95,141 @@ index b9c7b7b59..b5cb075b6 100644
      static func notifySettingsChanged() {
          if Thread.isMainThread {
              NotificationCenter.default.post(name: settingsChangedNotification, object: nil)
+diff --git a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
+index 08301f33e..5389dce05 100644
+--- a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
++++ b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
+@@ -7192,6 +7192,7 @@ private struct TVMainTabView: View {
+         )
+         .background(NativeTopBarClock(enabled: useTopNavigation))
+         .background(Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea())
++        .tracking(-0.4)
+         .sheet(isPresented: $showingReauthSheet) {
+             ReauthSheet(auth: authManager) {
+                 syncManager.beginPostLoginSync()
+@@ -7431,7 +7432,7 @@ private struct TVNuvioRail: View {
+         .frame(maxHeight: .infinity)
+         // A solid panel with a hard edge, as on desktop: the page never shows
+         // through the labels.
+-        .background(backgroundColor)
++        .background(.ultraThinMaterial)
+         .animation(Self.motion, value: isExpanded)
+         .animation(Self.motion, value: showsProfiles)
+         .focusSection()
+@@ -19347,13 +19348,14 @@ struct TVHeroView: View {
+         // An AniList title's name under its logo: the logo shrinks and the description gives
+         // up a line, so the name never has to be cut short in the hero's fixed height.
+         let nameBelow = meta.logoUrl == nil ? nil : AniListMetaBuilder.nameUnderLogo(meta)
+-        VStack(alignment: .leading, spacing: 18) {
++        VStack(alignment: .leading, spacing: 12) {
+             if let logoUrl = meta.logoUrl {
+                 CachedHeroLogo(url: logoUrl, title: meta.name, nameBelow: nameBelow, logoMaxHeight: nameBelow == nil ? 136 : 100)
+                     .layoutPriority(nameBelow == nil ? 0 : 1)
+             } else {
+                 Text(meta.name)
+-                    .font(.appFont(size: 54, weight: .bold))
++                    .font(.system(size: 76, weight: .heavy))
++                    .tracking(-1.5)
+                     .lineLimit(2)
+                     .foregroundColor(.white)
+             }
+@@ -19363,13 +19365,18 @@ struct TVHeroView: View {
+             if let continueItem {
+                 Text(continueItem.isUpNextEntry ? continueItem.upNextBadgeText : continueItem.remainingText.uppercased())
+                     .font(.appFont(size: 22, weight: .semibold))
++                    .padding(.horizontal, 18)
++                    .padding(.vertical, 8)
++                    .background(.ultraThinMaterial, in: Capsule())
+                     .foregroundColor(.white.opacity(contrast.secondaryTextOpacity(0.66)))
+             }
+ 
+             if let description = heroDescription {
+                 if isHeroDescriptionSpoilerHidden {
+                     Text(description)
+-                        .font(.appFont(size: 24, weight: .regular))
++                        .font(.system(size: 23, weight: .regular))
++                        .lineSpacing(5)
++                        .opacity(0.82)
+                         .foregroundColor(.white.opacity(0.48))
+                         .italic()
+                         .lineSpacing(3)
+@@ -19378,7 +19385,9 @@ struct TVHeroView: View {
+                         .padding(.top, 4)
+                 } else {
+                     Text(description.wrappedEveryNWords(9))
+-                        .font(.appFont(size: 24, weight: .regular))
++                        .font(.system(size: 23, weight: .regular))
++                        .lineSpacing(5)
++                        .opacity(0.82)
+                         .foregroundColor(.white)
+                         .lineSpacing(3)
+                         .lineLimit(nameBelow == nil ? 4 : 3)
+@@ -21119,7 +21128,7 @@ extension Color {
+     /// App body background. AMOLED forces pure black; otherwise the selected
+     /// background tint (Settings → Appearance → App Background) is used.
+     static func nuvioBackground(amoled: Bool, body: String = SettingsBackground.charcoal.rawValue) -> Color {
+-        amoled ? .black : SettingsBackground.color(for: body)
++        .black
+     }
+ 
+     /// Builds a color from a `#RRGGBB` (or `RRGGBB`) hex string. Falls back to
+diff --git a/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift b/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
+index e797643dd..93d2d2c38 100644
+--- a/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
++++ b/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
+@@ -104,7 +104,7 @@ enum AppPanelStyle {
+     static let compactCornerRadius: CGFloat = 24
+ 
+     static func shape(_ cornerRadius: CGFloat = outerCornerRadius) -> RoundedRectangle {
+-        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
++        RoundedRectangle(cornerRadius: cornerRadius * 1.3, style: .continuous)
+     }
+ }
+ 
+@@ -114,6 +114,10 @@ enum AppCardStyle {
+     static let defaultCardSizeRaw = CardSizeOption.standard.rawValue
+ 
+     static func cornerRadius(for rawValue: String?, fallback: CGFloat = 16) -> CGFloat {
++        max(chosenCornerRadius(for: rawValue, fallback: fallback), 22)
++    }
++
++    private static func chosenCornerRadius(for rawValue: String?, fallback: CGFloat) -> CGFloat {
+         guard let rawValue, !rawValue.isEmpty else { return fallback }
+         return CardCornerRadiusOption.from(rawValue: rawValue).radius
+     }
+@@ -595,7 +599,7 @@ struct PosterCard: View {
+                         .stroke(AppFocusOutline.color, lineWidth: focusedBorderWidth)
+                 }
+             }
+-            .shadow(color: .black.opacity(shadowOpacity), radius: shadowRadius)
++            .shadow(color: .black.opacity(shadowOpacity), radius: shadowRadius * 2, y: 14)
+ 
+             if showsPosterTitle {
+                 MarqueeText(
+diff --git a/tvosApp/NuvioTV/Sources/UI/Player/PlayerControls.swift b/tvosApp/NuvioTV/Sources/UI/Player/PlayerControls.swift
+index 725799fd5..bbc411a69 100644
+--- a/tvosApp/NuvioTV/Sources/UI/Player/PlayerControls.swift
++++ b/tvosApp/NuvioTV/Sources/UI/Player/PlayerControls.swift
+@@ -1639,8 +1639,15 @@ struct PlayerControls: View {
+             }
+             timelineBar
+         }
+-        .padding(.horizontal, 60)
+-        .padding(.bottom, 54)
++        .padding(.horizontal, 40)
++        .padding(.vertical, 30)
++        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 36, style: .continuous))
++        .overlay(
++            RoundedRectangle(cornerRadius: 36, style: .continuous)
++                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
++        )
++        .padding(.horizontal, 48)
++        .padding(.bottom, 40)
+         .animation(.playerControls, value: viewModel.isScrubbing)
+     }
+ 
 diff --git a/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift b/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
-index 647732783..4f95a7f07 100644
+index 647732783..aa1382fa9 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
 @@ -4486,6 +4486,11 @@ private struct AccountSettingsView: View {
@@ -150,3 +283,18 @@ index 647732783..4f95a7f07 100644
                  SettingsActionRow(
                      title: L10n.string("profile_background_title", fallback: "Profile Background"),
                      subtitle: L10n.string(
+@@ -30973,10 +31010,10 @@ private extension View {
+                 .environment(\.onGlassPanel, true)
+                 .glassEffect(.regular, in: shape)
+         } else {
+-            self.background(
+-                (isProminent ? Color.white.opacity(0.18) : Color.white.opacity(0.07)),
+-                in: shape
+-            )
++            self
++                .background(Color.white.opacity(isProminent ? 0.18 : 0.05), in: shape)
++                .background(.ultraThinMaterial, in: shape)
++                .overlay(shape.strokeBorder(Color.white.opacity(0.12), lineWidth: 1).allowsHitTesting(false))
+         }
+     }
+ 
