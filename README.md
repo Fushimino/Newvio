@@ -1,4 +1,4 @@
-# Nuvi0 tvOS (Custom IPA)
+# Newvio tvOS (Custom IPA)
 
 A custom Apple TV (tvOS) `.ipa` build heavily based on the official **Nuvio** release. It keeps the core experience intact while adding a theme overhaul, a **Copy Settings** button, and a handful of other small tweaks meant to make daily use smoother.
 
