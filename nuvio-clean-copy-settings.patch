@@ -1,0 +1,128 @@
+diff --git a/tvosApp/NuvioTV/Sources/DomainModels.swift b/tvosApp/NuvioTV/Sources/DomainModels.swift
+index f3aaa202e..1ab1d4845 100644
+--- a/tvosApp/NuvioTV/Sources/DomainModels.swift
++++ b/tvosApp/NuvioTV/Sources/DomainModels.swift
+@@ -1208,3 +1208,10 @@ public class StremioService {
+         return []
+     }
+ }
++
++extension ProfileViewModel {
++    /// Profiles saved on this Apple TV, for the copy settings picker.
++    static func savedProfiles() -> [Profile] {
++        (try? makeDefaultProfileManager().getProfiles()) ?? []
++    }
++}
+diff --git a/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift b/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift
+index b9c7b7b59..dbae93115 100644
+--- a/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift
++++ b/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift
+@@ -14107,6 +14107,31 @@ enum ProfileSettings {
+ 
+     private static var profileLocalTraktKeys: Set<String> { profileLocalIntegrationKeys }
+ 
++    /// Replaces the active profile's preferences with another profile's.
++    /// Accounts, keys, passwords and the profile name stay as they are.
++    static func copySettings(from sourceID: String) {
++        guard let target = activeProfileID, target != sourceID else { return }
++        let source = ProfileSettingsSnapshot.capture(for: sourceID)
++        guard !source.isEmpty else { return }
++        let private_ = ["apikey", "token", "secret", "password", "clientid", "connected"]
++        for key in SettingsKey.all {
++            let lower = key.lowercased()
++            guard key != SettingsKey.profileName,
++                  key != SettingsKey.accountSyncWatchState,
++                  key != SettingsKey.streamBadgeRules,
++                  !profileLocalIntegrationKeys.contains(key),
++                  !SettingsKey.deviceLocal.contains(key),
++                  !SettingsKey.syncedViaAddonRPC.contains(key),
++                  !private_.contains(where: lower.contains) else { continue }
++            if let value = source[key] {
++                current.set(value, forKey: key)
++            } else {
++                current.removeObject(forKey: key)
++            }
++        }
++        notifySettingsChanged()
++    }
++
+     static func notifySettingsChanged() {
+         if Thread.isMainThread {
+             NotificationCenter.default.post(name: settingsChangedNotification, object: nil)
+diff --git a/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift b/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
+index 647732783..0479e973e 100644
+--- a/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
++++ b/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
+@@ -4486,6 +4486,11 @@ private struct AccountSettingsView: View {
+     @State private var showingBackgroundPicker = false
+     @State private var confirmingSignOut = false
+     @State private var showingRecap = false
++    @State private var showingCopySettings = false
++
++    private var copySources: [Profile] {
++        ProfileViewModel.savedProfiles().filter { $0.id != activeProfile?.id && !$0.isPinProtected }
++    }
+ 
+     private var accountStatusText: String {
+         guard isAuthenticated else {
+@@ -4586,6 +4591,29 @@ private struct AccountSettingsView: View {
+                 .opacity(activeProfile != nil && onChangeProfileAvatar != nil ? 1 : 0.46)
+                 .disabled(activeProfile == nil || onChangeProfileAvatar == nil)
+ 
++                SettingsActionRow(
++                    title: "Copy Settings",
++                    subtitle: "Replace this profile's preferences with another profile's",
++                    value: "Choose",
++                    accentColor: accentColor
++                ) {
++                    showingCopySettings = true
++                }
++                .opacity(activeProfile != nil && !copySources.isEmpty ? 1 : 0.46)
++                .disabled(activeProfile == nil || copySources.isEmpty)
++                .confirmationDialog(
++                    "Copy settings from",
++                    isPresented: $showingCopySettings,
++                    titleVisibility: .visible
++                ) {
++                    ForEach(copySources) { profile in
++                        Button(profile.name) { ProfileSettings.copySettings(from: profile.id) }
++                    }
++                    Button("Cancel", role: .cancel) {}
++                } message: {
++                    Text("Logins and API keys are not copied.")
++                }
++
+                 SettingsActionRow(
+                     title: L10n.string("profile_background_title", fallback: "Profile Background"),
+                     subtitle: L10n.string(
+@@ -30124,10 +30152,10 @@ struct SettingsGroup<Content: View>: View {
+     @ViewBuilder let content: Content
+ 
+     var body: some View {
+-        VStack(alignment: .leading, spacing: 18) {
++        VStack(alignment: .leading, spacing: 14) {
+             VStack(alignment: .leading, spacing: 5) {
+                 Text(title)
+-                    .font(.appFont(size: 28, weight: .bold))
++                    .font(.appFont(size: 26, weight: .semibold))
+                     .foregroundColor(.white)
+ 
+                 if !subtitle.isEmpty {
+@@ -30143,13 +30171,11 @@ struct SettingsGroup<Content: View>: View {
+             }
+             .environment(\.settingsSearchGroup, title)
+         }
+-        .padding(24)
++        .padding(.vertical, 12)
+         .frame(maxWidth: .infinity, alignment: .leading)
+-        .settingsGlass(shape: AppPanelStyle.shape(), isProminent: false)
+-        .overlay(
+-            AppPanelStyle.shape()
+-                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+-        )
++        .overlay(alignment: .bottom) {
++            Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
++        }
+     }
+ }
+ 
