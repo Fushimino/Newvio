@@ -15,6 +15,6 @@ A custom Apple TV (tvOS) `.ipa` build heavily based on the official **Nuvio** re
 > **Note:** Sideloaded builds require a valid Apple signing identity/provisioning profile for your device and tvOS version.
 
 ## Scope & Disclaimer
-- This is an unofficial custom build heavily derived from the official Nuvio `.ipa`—not an official release from Nuvio maintainers.
+- This is an unofficial custom build heavily derived from the official Nuvio and Orivio version 0.12 `.ipa`—not an official release from Nuvio maintainers.
 - Nuvio acts as a client interface for user-configured sources and does not host, bundle, or distribute media content.
 - All credit for the core app goes to the original Nuvio developers. Check the upstream repository's `LICENSE` for terms regarding redistribution and modifications.
