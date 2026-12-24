@@ -1,0 +1,37 @@
+name: Build Nuvio IPA
+on: workflow_dispatch
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - name: Get your patch
+        uses: actions/checkout@v4
+        with:
+          path: mine
+
+      - name: Get the Nuvio 3.6.0 source
+        uses: actions/checkout@v4
+        with:
+          repository: bobsupra/NuvioTVOS
+          ref: tvos-beta-3.6.0
+          submodules: recursive
+          path: app
+
+      - name: Apply the patch
+        working-directory: app
+        run: git apply ../mine/nuvio-clean-copy-settings.patch
+
+      - name: Install Tuist
+        run: brew install tuist
+
+      - name: Build unsigned IPA
+        working-directory: app
+        run: bash scripts/build-ipa.sh
+
+      - name: Save the IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: NuvioTV-unsigned
+          path: app/build-ipa/NuvioTV-unsigned.ipa
