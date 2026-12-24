@@ -14,323 +14,91 @@ index f3aaa202e..1ab1d4845 100644
 +    }
 +}
 diff --git a/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift b/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift
-index b9c7b7b59..dbae93115 100644
+index b9c7b7b59..b5cb075b6 100644
 --- a/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift
 +++ b/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift
-@@ -14107,6 +14107,31 @@ enum ProfileSettings {
+@@ -14107,6 +14107,77 @@ enum ProfileSettings {
  
      private static var profileLocalTraktKeys: Set<String> { profileLocalIntegrationKeys }
  
-+    /// Replaces the active profile's preferences with another profile's.
-+    /// Accounts, keys, passwords and the profile name stay as they are.
++    /// Replaces the active profile's preferences, keys and sign ins with
++    /// another profile's. Name, avatar and accent color stay as they are.
 +    static func copySettings(from sourceID: String) {
 +        guard let target = activeProfileID, target != sourceID else { return }
 +        let source = ProfileSettingsSnapshot.capture(for: sourceID)
 +        guard !source.isEmpty else { return }
-+        let private_ = ["apikey", "token", "secret", "password", "clientid", "connected"]
 +        for key in SettingsKey.all {
-+            let lower = key.lowercased()
 +            guard key != SettingsKey.profileName,
 +                  key != SettingsKey.accountSyncWatchState,
 +                  key != SettingsKey.streamBadgeRules,
 +                  !profileLocalIntegrationKeys.contains(key),
 +                  !SettingsKey.deviceLocal.contains(key),
 +                  !SettingsKey.syncedViaAddonRPC.contains(key),
-+                  !private_.contains(where: lower.contains) else { continue }
++                  key != SettingsKey.theme else { continue }
 +            if let value = source[key] {
 +                current.set(value, forKey: key)
 +            } else {
 +                current.removeObject(forKey: key)
 +            }
 +        }
++        copyAccounts(from: sourceID, to: target)
++        notifySettingsChanged()
++    }
++
++    /// Copies API keys and sign ins. A service the source profile has not
++    /// connected is left as it is on the target.
++    private static func copyAccounts(from sourceID: String, to target: String) {
++        let source = store(for: sourceID)
++        for key in ProviderCredentialStore.keys {
++            if let value = ProviderCredentialStore.string(forKey: key, in: source, profileScope: sourceID),
++               !value.isEmpty {
++                ProviderCredentialStore.set(value, forKey: key, in: current, profileScope: target)
++            }
++        }
++        for key in profileLocalIntegrationKeys.subtracting(ProviderCredentialStore.keys) {
++            if let value = source.object(forKey: key) { current.set(value, forKey: key) }
++        }
++        let prefixes = ["trakt", "simkl", "wetrakr", "mdblist"].map { "nuvio.tv.\($0).auth." }
++        for (key, value) in source.dictionaryRepresentation() where prefixes.contains(where: key.hasPrefix) {
++            current.set(value, forKey: key)
++        }
++        let simkl = SimklKeychainTokenStorage()
++        if let token = simkl.accessToken(for: sourceID) {
++            _ = simkl.saveTokens(accessToken: token, refreshToken: simkl.refreshToken(for: sourceID), for: target)
++        }
++        let wetrakr = WeTrakrKeychainTokenStorage()
++        if let token = wetrakr.accessToken(for: sourceID) {
++            _ = wetrakr.saveTokens(accessToken: token, refreshToken: wetrakr.refreshToken(for: sourceID), for: target)
++        }
++        let mdbList = MdbListKeychainTokenStorage()
++        if let tokens = mdbList.tokens(for: sourceID) { _ = mdbList.save(tokens, for: target) }
++        if let login = AniListAccount.storage.login(for: sourceID) {
++            _ = AniListAccount.storage.save(login, for: target)
++        }
++        if let login = MALKeychain.login(for: sourceID) { MALKeychain.save(login, for: target) }
++        if let login = KitsuKeychain.login(for: sourceID) { KitsuKeychain.save(login, for: target) }
++        NotificationCenter.default.post(name: ProviderCredentialStore.changedNotification, object: nil)
++        NotificationCenter.default.post(name: TraktAuthStore.changedNotification, object: nil)
++    }
++
++    /// Turns on the built in options that make up the clean layout.
++    static func applyCleanLook() {
++        for key in [SettingsKey.amoled, SettingsKey.heroEnabled, SettingsKey.fullscreenHeroBackdrop,
++                    SettingsKey.landscapePosters, SettingsKey.continueWatchingLandscape,
++                    SettingsKey.continueWatchingVisible] {
++            current.set(true, forKey: key)
++        }
++        current.set(false, forKey: SettingsKey.useTopNavigation)
 +        notifySettingsChanged()
 +    }
 +
      static func notifySettingsChanged() {
          if Thread.isMainThread {
              NotificationCenter.default.post(name: settingsChangedNotification, object: nil)
-diff --git a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
-index 08301f33e..c7ee1ae6f 100644
---- a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
-+++ b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
-@@ -5278,7 +5278,7 @@ private struct ProfileScopedRootBackground: View {
-     @AppStorage(SettingsKey.bodyColor) private var bodyColor = SettingsBackground.charcoal.rawValue
- 
-     var body: some View {
--        Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+        NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
-     }
- }
- 
-@@ -7191,7 +7191,7 @@ private struct TVMainTabView: View {
-             )
-         )
-         .background(NativeTopBarClock(enabled: useTopNavigation))
--        .background(Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea())
-+        .background(NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea())
-         .sheet(isPresented: $showingReauthSheet) {
-             ReauthSheet(auth: authManager) {
-                 syncManager.beginPostLoginSync()
-@@ -7431,7 +7431,7 @@ private struct TVNuvioRail: View {
-         .frame(maxHeight: .infinity)
-         // A solid panel with a hard edge, as on desktop: the page never shows
-         // through the labels.
--        .background(backgroundColor)
-+        .background(backgroundColor.opacity(0.88))
-         .animation(Self.motion, value: isExpanded)
-         .animation(Self.motion, value: showsProfiles)
-         .focusSection()
-diff --git a/tvosApp/NuvioTV/Sources/UI/Calendar/CalendarView.swift b/tvosApp/NuvioTV/Sources/UI/Calendar/CalendarView.swift
-index b8088b9c3..d60e5f377 100644
---- a/tvosApp/NuvioTV/Sources/UI/Calendar/CalendarView.swift
-+++ b/tvosApp/NuvioTV/Sources/UI/Calendar/CalendarView.swift
-@@ -627,7 +627,7 @@ struct CalendarView: View {
- 
-     var body: some View {
-         ZStack(alignment: .topLeading) {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
-             content
-         }
-         #if os(tvOS)
-diff --git a/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift b/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
-index e797643dd..c02dac40f 100644
---- a/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
-+++ b/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
-@@ -97,6 +97,26 @@ enum CardSizeOption: String, CaseIterable, Identifiable {
- }
- 
- /// Shared Apple G2 (continuous curvature) panel corner radii across modals, sheets, and compact overlays.
-+/// The theme's screen background: the chosen color with two soft glows.
-+struct NuvioThemeBackground: View {
-+    let amoled: Bool
-+    let bodyColor: String
-+
-+    var body: some View {
-+        ZStack {
-+            Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+            RadialGradient(
-+                colors: [Color.indigo.opacity(amoled ? 0.18 : 0.38), .clear],
-+                center: .topTrailing, startRadius: 0, endRadius: 1400
-+            )
-+            RadialGradient(
-+                colors: [Color.purple.opacity(amoled ? 0.08 : 0.16), .clear],
-+                center: .bottomLeading, startRadius: 0, endRadius: 1000
-+            )
-+        }
-+    }
-+}
-+
- enum AppPanelStyle {
-     /// Primary floating panels, modal sheets, side panels, and settings/IPTV groups (`style: .continuous`).
-     static let outerCornerRadius: CGFloat = 32
-@@ -595,7 +615,7 @@ struct PosterCard: View {
-                         .stroke(AppFocusOutline.color, lineWidth: focusedBorderWidth)
-                 }
-             }
--            .shadow(color: .black.opacity(shadowOpacity), radius: shadowRadius)
-+            .shadow(color: AppFocusOutline.color.opacity(shadowOpacity), radius: shadowRadius * 1.8, y: 8)
- 
-             if showsPosterTitle {
-                 MarqueeText(
-@@ -1956,8 +1976,9 @@ struct PosterGridCard: View {
-             )
-             // Only the focused card casts a shadow (see PosterCard).
-             .shadow(
--                color: .black.opacity(showsFocusedAppearance ? 0.5 : 0),
--                radius: showsFocusedAppearance ? 16 : 0
-+                color: AppFocusOutline.color.opacity(showsFocusedAppearance ? 0.55 : 0),
-+                radius: showsFocusedAppearance ? 30 : 0,
-+                y: 8
-             )
- 
-             if posterLabels || forceShowLabels {
-diff --git a/tvosApp/NuvioTV/Sources/UI/Details/ProductionBrowseView.swift b/tvosApp/NuvioTV/Sources/UI/Details/ProductionBrowseView.swift
-index 4ceca7f3a..b433f2c69 100644
---- a/tvosApp/NuvioTV/Sources/UI/Details/ProductionBrowseView.swift
-+++ b/tvosApp/NuvioTV/Sources/UI/Details/ProductionBrowseView.swift
-@@ -15,7 +15,7 @@ struct ProductionBrowseView: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                 .ignoresSafeArea()
- 
-             CompanyBrowseContent(
-diff --git a/tvosApp/NuvioTV/Sources/UI/Home/CollectionFolderBrowseView.swift b/tvosApp/NuvioTV/Sources/UI/Home/CollectionFolderBrowseView.swift
-index 7e8bae773..bf1d476c1 100644
---- a/tvosApp/NuvioTV/Sources/UI/Home/CollectionFolderBrowseView.swift
-+++ b/tvosApp/NuvioTV/Sources/UI/Home/CollectionFolderBrowseView.swift
-@@ -160,7 +160,7 @@ struct CollectionFolderBrowseView: View {
- 
-     private var gridBrowser: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                 .ignoresSafeArea()
- 
-             VStack(alignment: .leading, spacing: 20) {
-diff --git a/tvosApp/NuvioTV/Sources/UI/Home/SurpriseMeView.swift b/tvosApp/NuvioTV/Sources/UI/Home/SurpriseMeView.swift
-index 13424658e..4834b458b 100644
---- a/tvosApp/NuvioTV/Sources/UI/Home/SurpriseMeView.swift
-+++ b/tvosApp/NuvioTV/Sources/UI/Home/SurpriseMeView.swift
-@@ -58,7 +58,7 @@ struct SurpriseMeView: View {
-         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-         .background {
-             ZStack {
--                Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+                NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                 if let pick {
-                     backdrop(for: pick)
-                 }
-diff --git a/tvosApp/NuvioTV/Sources/UI/Home/TVCatalogRow.swift b/tvosApp/NuvioTV/Sources/UI/Home/TVCatalogRow.swift
-index 3fdd85de0..0e050a695 100644
---- a/tvosApp/NuvioTV/Sources/UI/Home/TVCatalogRow.swift
-+++ b/tvosApp/NuvioTV/Sources/UI/Home/TVCatalogRow.swift
-@@ -1812,7 +1812,7 @@ struct TVHomeCatalogBrowseView: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
- 
-             VStack(alignment: .leading, spacing: 20) {
-                 VStack(alignment: .leading, spacing: 6) {
-diff --git a/tvosApp/NuvioTV/Sources/UI/IPTV/IPTVLiveView.swift b/tvosApp/NuvioTV/Sources/UI/IPTV/IPTVLiveView.swift
-index 7a5e29e2c..1e334e0c0 100644
---- a/tvosApp/NuvioTV/Sources/UI/IPTV/IPTVLiveView.swift
-+++ b/tvosApp/NuvioTV/Sources/UI/IPTV/IPTVLiveView.swift
-@@ -1218,7 +1218,7 @@ struct IPTVLiveView: View {
-     // MARK: - Credentials & Source Configuration Sheet
-     private var credentialsModalView: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
- 
-             ScrollView {
-                 VStack(alignment: .leading, spacing: 24) {
-diff --git a/tvosApp/NuvioTV/Sources/UI/IPTV/IPTVPhoneSetupSheet.swift b/tvosApp/NuvioTV/Sources/UI/IPTV/IPTVPhoneSetupSheet.swift
-index c11a86d0e..11d5ee127 100644
---- a/tvosApp/NuvioTV/Sources/UI/IPTV/IPTVPhoneSetupSheet.swift
-+++ b/tvosApp/NuvioTV/Sources/UI/IPTV/IPTVPhoneSetupSheet.swift
-@@ -12,7 +12,7 @@ struct IPTVPhoneSetupSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
- 
-             VStack(spacing: 28) {
-                 Text(L10n.string("iptv_phone_setup_title", fallback: "Add Source from Phone"))
-diff --git a/tvosApp/NuvioTV/Sources/UI/Library/LibraryView.swift b/tvosApp/NuvioTV/Sources/UI/Library/LibraryView.swift
-index b6b585dbc..d2d768638 100644
---- a/tvosApp/NuvioTV/Sources/UI/Library/LibraryView.swift
-+++ b/tvosApp/NuvioTV/Sources/UI/Library/LibraryView.swift
-@@ -341,7 +341,7 @@ public struct LibraryView: View {
-     
-     public var body: some View {
-         ZStack(alignment: .top) {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
- 
-             VStack(alignment: .leading, spacing: 24) {
-                 Text(L10n.string("library_title", fallback: "Library"))
-diff --git a/tvosApp/NuvioTV/Sources/UI/Party/WatchPartyLobbyView.swift b/tvosApp/NuvioTV/Sources/UI/Party/WatchPartyLobbyView.swift
-index e1fc2a7fd..3355e77f2 100644
---- a/tvosApp/NuvioTV/Sources/UI/Party/WatchPartyLobbyView.swift
-+++ b/tvosApp/NuvioTV/Sources/UI/Party/WatchPartyLobbyView.swift
-@@ -69,7 +69,7 @@ struct WatchPartyLobbyView: View {
-             if canUseAccount, let media = service.session?.party?.media {
-                 roomBackdrop(WatchPartyDetailsPresentationPolicy.artwork(for: media, fallback: detailsMedia))
-             } else {
--                Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+                NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
-             }
-         }
-         .onAppear {
-@@ -256,14 +256,14 @@ struct WatchPartyLobbyView: View {
-     private func roomBackdrop(_ media: WatchPartyMedia) -> some View {
-         GeometryReader { proxy in
-             ZStack {
--                Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+                NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                 if let image = media.background ?? media.poster,
-                    let url = URL(string: image.trimmingCharacters(in: .whitespacesAndNewlines)) {
-                     AsyncImage(url: url) { phase in
-                         if case .success(let image) = phase {
-                             image.resizable().scaledToFill()
-                         } else {
--                            Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+                            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                         }
-                     }
-                     .frame(width: proxy.size.width, height: proxy.size.height)
-diff --git a/tvosApp/NuvioTV/Sources/UI/Recap/YearRecapView.swift b/tvosApp/NuvioTV/Sources/UI/Recap/YearRecapView.swift
-index c8ea18feb..d7662a591 100644
---- a/tvosApp/NuvioTV/Sources/UI/Recap/YearRecapView.swift
-+++ b/tvosApp/NuvioTV/Sources/UI/Recap/YearRecapView.swift
-@@ -86,7 +86,7 @@ struct YearRecapView: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                 .ignoresSafeArea()
- 
-             backdropAtmosphere
-diff --git a/tvosApp/NuvioTV/Sources/UI/Search/NativeSearchView.swift b/tvosApp/NuvioTV/Sources/UI/Search/NativeSearchView.swift
-index 3f164d2d7..02fa6d9ee 100644
---- a/tvosApp/NuvioTV/Sources/UI/Search/NativeSearchView.swift
-+++ b/tvosApp/NuvioTV/Sources/UI/Search/NativeSearchView.swift
-@@ -317,7 +317,7 @@ struct NativeSearchView: View {
- 
-     var body: some View {
-         ZStack(alignment: .top) {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
- 
-             TVOSKeyboardLayoutDetector(
-                 layoutMode: $detectedKeyboardMode,
-diff --git a/tvosApp/NuvioTV/Sources/UI/Search/NetflixSearchView.swift b/tvosApp/NuvioTV/Sources/UI/Search/NetflixSearchView.swift
-index ed5300caa..4fc00c1e0 100644
---- a/tvosApp/NuvioTV/Sources/UI/Search/NetflixSearchView.swift
-+++ b/tvosApp/NuvioTV/Sources/UI/Search/NetflixSearchView.swift
-@@ -157,7 +157,7 @@ struct NetflixSearchView: View {
- 
-     var body: some View {
-         ZStack(alignment: .top) {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
- 
-             TVOSKeyboardLayoutDetector(
-                 layoutMode: $detectedKeyboardMode,
-diff --git a/tvosApp/NuvioTV/Sources/UI/Search/SearchView.swift b/tvosApp/NuvioTV/Sources/UI/Search/SearchView.swift
-index 6838390b0..69968fe9b 100644
---- a/tvosApp/NuvioTV/Sources/UI/Search/SearchView.swift
-+++ b/tvosApp/NuvioTV/Sources/UI/Search/SearchView.swift
-@@ -59,7 +59,7 @@ struct SearchView: View {
- 
-     var body: some View {
-         ZStack(alignment: .top) {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
- 
-             VStack(alignment: .leading, spacing: 24) {
-                 header
 diff --git a/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift b/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
-index 647732783..45d47c044 100644
+index 647732783..4f95a7f07 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
-@@ -2550,7 +2550,7 @@ struct SettingsView: View {
-                 }
-             }
-         }
--        .background(Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea())
-+        .background(NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea())
-         .background {
-             TopBarEntryFocusObserver(
-                 isEnabled: isTopBarEntryObserverEnabled,
 @@ -4486,6 +4486,11 @@ private struct AccountSettingsView: View {
      @State private var showingBackgroundPicker = false
      @State private var confirmingSignOut = false
@@ -343,7 +111,7 @@ index 647732783..45d47c044 100644
  
      private var accountStatusText: String {
          guard isAuthenticated else {
-@@ -4586,6 +4591,29 @@ private struct AccountSettingsView: View {
+@@ -4586,6 +4591,38 @@ private struct AccountSettingsView: View {
                  .opacity(activeProfile != nil && onChangeProfileAvatar != nil ? 1 : 0.46)
                  .disabled(activeProfile == nil || onChangeProfileAvatar == nil)
  
@@ -367,340 +135,18 @@ index 647732783..45d47c044 100644
 +                    }
 +                    Button("Cancel", role: .cancel) {}
 +                } message: {
-+                    Text("Logins and API keys are not copied.")
++                    Text("Includes API keys and sign ins. Name, avatar and accent color stay.")
++                }
++
++                SettingsActionRow(
++                    title: "Apply Clean Look",
++                    subtitle: "Side menu, landscape posters, large header, black background",
++                    value: "Apply",
++                    accentColor: accentColor
++                ) {
++                    ProfileSettings.applyCleanLook()
 +                }
 +
                  SettingsActionRow(
                      title: L10n.string("profile_background_title", fallback: "Profile Background"),
                      subtitle: L10n.string(
-@@ -6456,7 +6484,7 @@ private struct StreamListStyleEditor: View {
-         GeometryReader { proxy in
-             let previewWidth = max(proxy.size.width - 64 - 640 - 48 - 64, 400)
-             ZStack(alignment: .topLeading) {
--                Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+                NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                     .ignoresSafeArea()
- 
-                 HStack(alignment: .top, spacing: 48) {
-@@ -6762,7 +6790,7 @@ private struct StreamBadgeManager: View {
-         GeometryReader { proxy in
-             let previewWidth = max(proxy.size.width - 64 - 640 - 48 - 64, 400)
-             ZStack(alignment: .topLeading) {
--                Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+                NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                     .ignoresSafeArea()
- 
-                 HStack(alignment: .top, spacing: 48) {
-@@ -7167,7 +7195,7 @@ private struct StreamBadgeGroupEditor: View {
-         GeometryReader { proxy in
-             let previewWidth = max(proxy.size.width - 64 - 640 - 48 - 64, 400)
-             ZStack(alignment: .topLeading) {
--                Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+                NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                     .ignoresSafeArea()
- 
-                 HStack(alignment: .top, spacing: 48) {
-@@ -7709,7 +7737,7 @@ private struct SettingsFeatureSettingsSheet<Content: View>: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                 .ignoresSafeArea()
- 
-             ScrollViewReader { scrollProxy in
-@@ -10462,7 +10490,7 @@ private struct AnimeIntegrationsSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                 .ignoresSafeArea()
- 
-             ScrollView {
-@@ -10570,7 +10598,7 @@ private struct KitsuOptionsSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                 .ignoresSafeArea()
- 
-             ScrollView {
-@@ -10913,7 +10941,7 @@ private struct MALOptionsSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                 .ignoresSafeArea()
- 
-             ScrollView {
-@@ -11403,7 +11431,7 @@ private struct AnimeCatalogPickerSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                 .ignoresSafeArea()
- 
-             ScrollView {
-@@ -11525,7 +11553,7 @@ private struct AniListOptionsSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                 .ignoresSafeArea()
- 
-             ScrollView {
-@@ -12127,7 +12155,7 @@ private struct TmdbOptionsSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                 .ignoresSafeArea()
- 
-             ScrollView {
-@@ -12480,7 +12508,7 @@ private struct MdbListOptionsSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                 .ignoresSafeArea()
- 
-             ScrollView {
-@@ -12768,7 +12796,7 @@ private struct CustomSubtitleFontsSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                 .ignoresSafeArea()
- 
-             ScrollView {
-@@ -13087,7 +13115,7 @@ private struct SurpriseMeOptionsSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
- 
-             ScrollView {
-                 VStack(alignment: .leading, spacing: 24) {
-@@ -13348,7 +13376,7 @@ private struct SettingsAssistantSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
- 
-             ScrollView {
-                 VStack(alignment: .leading, spacing: 24) {
-@@ -13551,7 +13579,7 @@ private struct AISubtitleOptionsSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                 .ignoresSafeArea()
- 
-             ScrollView {
-@@ -14117,7 +14145,7 @@ private struct TraktConnectedSettingsSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                 .ignoresSafeArea()
- 
-             VStack(spacing: 0) {
-@@ -14808,7 +14836,7 @@ private struct MdbListConnectedSettingsSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                 .ignoresSafeArea()
- 
-             VStack(spacing: 0) {
-@@ -15129,7 +15157,7 @@ private struct SimklConnectedSettingsSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                 .ignoresSafeArea()
- 
-             VStack(spacing: 0) {
-@@ -16029,7 +16057,7 @@ private struct WeTrakrConnectedSettingsSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                 .ignoresSafeArea()
- 
-             VStack(spacing: 0) {
-@@ -19885,7 +19913,7 @@ private struct SideloadUpdatesSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                 .ignoresSafeArea()
- 
-             ScrollView {
-@@ -20545,7 +20573,7 @@ private struct SMBServerEditSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
- 
-             ScrollView {
-                 VStack(alignment: .leading, spacing: 24) {
-@@ -20706,7 +20734,7 @@ private struct SMBShareSelectionSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
- 
-             ScrollView {
-                 VStack(alignment: .leading, spacing: 24) {
-@@ -21111,7 +21139,7 @@ private struct JellyfinServerEditSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
- 
-             ScrollView {
-                 VStack(alignment: .leading, spacing: 24) {
-@@ -21374,7 +21402,7 @@ private struct JellyfinLibrarySelectionSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
- 
-             ScrollView {
-                 VStack(alignment: .leading, spacing: 24) {
-@@ -21803,7 +21831,7 @@ private struct PlexSignInSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
- 
-             VStack(alignment: .leading, spacing: 28) {
-                 Text(L10n.string("plex_sign_in", fallback: "Sign In with Plex"))
-@@ -21900,7 +21928,7 @@ private struct PlexHomeUserSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
- 
-             ScrollView {
-                 VStack(alignment: .leading, spacing: 24) {
-@@ -22011,7 +22039,7 @@ private struct PlexLibrarySelectionSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
- 
-             ScrollView {
-                 VStack(alignment: .leading, spacing: 24) {
-@@ -22193,7 +22221,7 @@ private struct PlexCollectionsManagerSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
- 
-             ScrollViewReader { scrollProxy in
-                 ScrollView {
-@@ -22646,7 +22674,7 @@ private struct TrackingAddonsManageSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
-             ScrollView {
-                 VStack(alignment: .leading, spacing: 24) {
-                     Text(L10n.string("tvos_settings_manage_tracking_addons", fallback: "Manage Tracking Add-ons"))
-@@ -24563,7 +24591,7 @@ private struct CS3ExtensionSettingsSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor)
-                 .ignoresSafeArea()
- 
-             if flow.phase == .open, let screen = flow.screen {
-@@ -30124,10 +30152,10 @@ struct SettingsGroup<Content: View>: View {
-     @ViewBuilder let content: Content
- 
-     var body: some View {
--        VStack(alignment: .leading, spacing: 18) {
-+        VStack(alignment: .leading, spacing: 14) {
-             VStack(alignment: .leading, spacing: 5) {
-                 Text(title)
--                    .font(.appFont(size: 28, weight: .bold))
-+                    .font(.appFont(size: 26, weight: .semibold))
-                     .foregroundColor(.white)
- 
-                 if !subtitle.isEmpty {
-@@ -30145,11 +30173,7 @@ struct SettingsGroup<Content: View>: View {
-         }
-         .padding(24)
-         .frame(maxWidth: .infinity, alignment: .leading)
--        .settingsGlass(shape: AppPanelStyle.shape(), isProminent: false)
--        .overlay(
--            AppPanelStyle.shape()
--                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
--        )
-+        .settingsGlass(shape: AppPanelStyle.shape(24), isProminent: false)
-     }
- }
- 
-@@ -30892,10 +30916,13 @@ private struct SettingsRowShell<Content: View>: View {
-         .padding(.horizontal, 20)
-         .padding(.vertical, 12)
-         .frame(minHeight: 74)
--        .settingsItemGlass(shape: RoundedRectangle(cornerRadius: 24, style: .continuous), isProminent: false)
-+        .background(
-+            Color.white.opacity(isFocused ? 0.16 : 0.04),
-+            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-+        )
-         .overlay(
--            RoundedRectangle(cornerRadius: 24, style: .continuous)
--                .strokeBorder(isFocused ? AppFocusOutline.color : Color.white.opacity(0.10), lineWidth: isFocused ? AppFocusOutline.width : 1)
-+            RoundedRectangle(cornerRadius: 14, style: .continuous)
-+                .strokeBorder(isFocused ? AppFocusOutline.color : Color.clear, lineWidth: AppFocusOutline.width)
-         )
-         .animation(.easeOut(duration: 0.18), value: isFocused)
-     }
-@@ -31207,7 +31234,7 @@ private struct UsenetTuneSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
-             ScrollView {
-                 VStack(alignment: .leading, spacing: 18) {
-                     Text(L10n.format("usenet_tune_title", fallback: "Tune %@", server.displayName))
-@@ -31852,7 +31879,7 @@ private struct UsenetServerEditSheet: View {
- 
-     var body: some View {
-         ZStack {
--            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            NuvioThemeBackground(amoled: amoled, bodyColor: bodyColor).ignoresSafeArea()
- 
-             ScrollView {
-                 VStack(alignment: .leading, spacing: 24) {
