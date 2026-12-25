@@ -14,10 +14,10 @@ index f3aaa202e..1ab1d4845 100644
 +    }
 +}
 diff --git a/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift b/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift
-index b9c7b7b59..b5cb075b6 100644
+index b9c7b7b59..791b39485 100644
 --- a/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift
 +++ b/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift
-@@ -14107,6 +14107,77 @@ enum ProfileSettings {
+@@ -14107,6 +14107,85 @@ enum ProfileSettings {
  
      private static var profileLocalTraktKeys: Set<String> { profileLocalIntegrationKeys }
  
@@ -81,6 +81,14 @@ index b9c7b7b59..b5cb075b6 100644
 +        NotificationCenter.default.post(name: TraktAuthStore.changedNotification, object: nil)
 +    }
 +
++    /// Sets the clean layout once per profile, so later changes in Settings stick.
++    static func applyDefaultLookOnce() {
++        let marker = "nuvio.tv.cleanLookApplied"
++        guard activeProfileID != nil, !current.bool(forKey: marker) else { return }
++        applyCleanLook()
++        current.set(true, forKey: marker)
++    }
++
 +    /// Turns on the built in options that make up the clean layout.
 +    static func applyCleanLook() {
 +        for key in [SettingsKey.amoled, SettingsKey.heroEnabled, SettingsKey.fullscreenHeroBackdrop,
@@ -96,18 +104,24 @@ index b9c7b7b59..b5cb075b6 100644
          if Thread.isMainThread {
              NotificationCenter.default.post(name: settingsChangedNotification, object: nil)
 diff --git a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
-index 08301f33e..20001153a 100644
+index 08301f33e..0f1c32a56 100644
 --- a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
 +++ b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
-@@ -7192,6 +7192,7 @@ private struct TVMainTabView: View {
+@@ -7192,6 +7192,13 @@ private struct TVMainTabView: View {
          )
          .background(NativeTopBarClock(enabled: useTopNavigation))
          .background(Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea())
 +        .tracking(-0.4)
++        .task(id: ProfileSettings.activeProfileID) {
++            // Wait for account sync to land first so it does not undo the look.
++            try? await Task.sleep(nanoseconds: 6_000_000_000)
++            guard !Task.isCancelled else { return }
++            ProfileSettings.applyDefaultLookOnce()
++        }
          .sheet(isPresented: $showingReauthSheet) {
              ReauthSheet(auth: authManager) {
                  syncManager.beginPostLoginSync()
-@@ -7410,6 +7411,7 @@ private struct TVNuvioRail: View {
+@@ -7410,6 +7417,7 @@ private struct TVNuvioRail: View {
          // item, so from the top of a page it would not reach the sidebar. This
          // full-height strip is level with everything. It takes the focus and
          // passes it to the current section.
@@ -115,7 +129,7 @@ index 08301f33e..20001153a 100644
          .disabled(isDisabled)
          .background(alignment: .leading) {
              Color.clear
-@@ -7431,7 +7433,7 @@ private struct TVNuvioRail: View {
+@@ -7431,7 +7439,7 @@ private struct TVNuvioRail: View {
          .frame(maxHeight: .infinity)
          // A solid panel with a hard edge, as on desktop: the page never shows
          // through the labels.
@@ -124,7 +138,7 @@ index 08301f33e..20001153a 100644
          .animation(Self.motion, value: isExpanded)
          .animation(Self.motion, value: showsProfiles)
          .focusSection()
-@@ -9102,6 +9104,28 @@ struct TVHomeView: View {
+@@ -9102,6 +9110,28 @@ struct TVHomeView: View {
              )
              .equatable()
  
@@ -153,7 +167,7 @@ index 08301f33e..20001153a 100644
              // 3. Scrollable catalog rows overlay, with pinned Hero at the top
              VStack(alignment: .leading, spacing: 0) {
                  if showsLoading {
-@@ -19347,29 +19371,26 @@ struct TVHeroView: View {
+@@ -19347,29 +19377,26 @@ struct TVHeroView: View {
          // An AniList title's name under its logo: the logo shrinks and the description gives
          // up a line, so the name never has to be cut short in the hero's fixed height.
          let nameBelow = meta.logoUrl == nil ? nil : AniListMetaBuilder.nameUnderLogo(meta)
@@ -183,24 +197,24 @@ index 08301f33e..20001153a 100644
                  if isHeroDescriptionSpoilerHidden {
                      Text(description)
 -                        .font(.appFont(size: 24, weight: .regular))
-+                        .font(.system(size: 23, weight: .regular))
++                        .font(.system(size: 23, weight: .semibold))
 +                        .lineSpacing(5)
-+                        .opacity(0.82)
++                        .opacity(0.92)
                          .foregroundColor(.white.opacity(0.48))
                          .italic()
                          .lineSpacing(3)
-@@ -19378,7 +19399,9 @@ struct TVHeroView: View {
+@@ -19378,7 +19405,9 @@ struct TVHeroView: View {
                          .padding(.top, 4)
                  } else {
                      Text(description.wrappedEveryNWords(9))
 -                        .font(.appFont(size: 24, weight: .regular))
-+                        .font(.system(size: 23, weight: .regular))
++                        .font(.system(size: 23, weight: .semibold))
 +                        .lineSpacing(5)
-+                        .opacity(0.82)
++                        .opacity(0.92)
                          .foregroundColor(.white)
                          .lineSpacing(3)
                          .lineLimit(nameBelow == nil ? 4 : 3)
-@@ -20904,10 +20927,10 @@ struct TVHeroMetaLine: View {
+@@ -20904,10 +20933,10 @@ struct TVHeroMetaLine: View {
              episodeLine ?? meta.localizedTypeLabel,
              meta.genres?.first,
              episodeLine == nil ? formattedRuntime : nil,
@@ -213,7 +227,7 @@ index 08301f33e..20001153a 100644
          let isEpisodeMode = episodeRatingsIdentifier != nil
          let episodeId = episodeRatingsIdentifier
          // Include the active profile and rating settings: catalog enrichment can add IDs, and
-@@ -20926,7 +20949,7 @@ struct TVHeroMetaLine: View {
+@@ -20926,7 +20955,7 @@ struct TVHeroMetaLine: View {
              return AddonRatingsService.cachedHeroRatings(for: meta)
          }()
          let cachedTitleFallback = homeHeroRatingsEnabled ? AddonRatingsService.cachedHeroRatings(for: meta) : nil
@@ -222,15 +236,15 @@ index 08301f33e..20001153a 100644
              guard homeHeroRatingsEnabled else { return [] }
              if isEpisodeMode {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroEpisodeDisplayRatings(
-@@ -20939,6 +20962,7 @@ struct TVHeroMetaLine: View {
+@@ -20939,6 +20968,7 @@ struct TVHeroMetaLine: View {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroDisplayRatings(for: meta, fetched: fetched ?? cached))
              }
          }()
-+        let ratingBadges = Array(allBadges.prefix(1))
++        let ratingBadges = allBadges
          let ratingsPending = homeHeroRatingsEnabled && fetched == nil && cached == nil
          let primaryValues = values
          let showSecondLine = badge != nil || !ratingBadges.isEmpty || ratingsPending
-@@ -21119,7 +21143,7 @@ extension Color {
+@@ -21119,7 +21149,7 @@ extension Color {
      /// App body background. AMOLED forces pure black; otherwise the selected
      /// background tint (Settings → Appearance → App Background) is used.
      static func nuvioBackground(amoled: Bool, body: String = SettingsBackground.charcoal.rawValue) -> Color {
@@ -240,7 +254,7 @@ index 08301f33e..20001153a 100644
  
      /// Builds a color from a `#RRGGBB` (or `RRGGBB`) hex string. Falls back to
 diff --git a/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift b/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
-index e797643dd..93d2d2c38 100644
+index e797643dd..f70652e83 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
 @@ -104,7 +104,7 @@ enum AppPanelStyle {
@@ -272,6 +286,55 @@ index e797643dd..93d2d2c38 100644
  
              if showsPosterTitle {
                  MarqueeText(
+@@ -647,7 +651,7 @@ struct PosterCard: View {
+                 if continueEpisodeText != nil {
+                     continueLandscapeSummary
+                 } else if continueProgress != nil || continueRemainingText != nil {
+-                    MarqueeText(meta.name, size: 28, weight: .semibold, color: .white,
++                    MarqueeText(meta.name, size: 21, weight: .semibold, color: .white,
+                                 isActive: showsFocusedAppearance, minimumScaleFactor: 0.82)
+                         .frame(maxWidth: cardWidth * 0.82, alignment: .leading)
+                         .padding(EdgeInsets(top: 22, leading: 22, bottom: 54, trailing: 22))
+@@ -676,18 +680,18 @@ struct PosterCard: View {
+     private var continueLandscapeSummary: some View {
+         VStack(alignment: .leading, spacing: 3) {
+             if showsContinueWatchingLabels, let continueEpisodeText {
+-                MarqueeText(continueEpisodeText, size: 25, weight: .medium, color: .white,
++                MarqueeText(continueEpisodeText, size: 19, weight: .medium, color: .white,
+                             isActive: showsFocusedAppearance)
+             }
+ 
+-            MarqueeText(meta.name, size: 28, weight: .semibold, color: .white,
++            MarqueeText(meta.name, size: 21, weight: .semibold, color: .white,
+                         isActive: showsFocusedAppearance, minimumScaleFactor: 0.82)
+ 
+             if showsContinueWatchingLabels, let continueEpisodeTitleText, !continueEpisodeTitleText.isEmpty {
+                 if !(hideUnwatchedEpisodeTitles
+                     && continueIsUpNext
+                     && !(revealNextEpisodeSpoilers && continueEpisodeSpoilerRevealable)) {
+-                    MarqueeText(continueEpisodeTitleText, size: 23, weight: .medium, color: .white.opacity(0.66),
++                    MarqueeText(continueEpisodeTitleText, size: 18, weight: .medium, color: .white.opacity(0.66),
+                                 isActive: showsFocusedAppearance, minimumScaleFactor: 0.82)
+                 }
+             }
+@@ -698,7 +702,7 @@ struct PosterCard: View {
+ 
+     private var fallbackTitle: some View {
+         Text(meta.name)
+-            .font(.appFont(size: 34, weight: .bold))
++            .font(.appFont(size: 26, weight: .semibold))
+             .foregroundColor(.white)
+             .lineLimit(2)
+     }
+@@ -731,7 +735,7 @@ struct PosterCard: View {
+         if showsContinueWatchingLabels, let continueBadgeDisplayText {
+             let badgeRadius = AppCardStyle.badgeCornerRadius(for: cardCornerRadiusSetting, base: 10)
+             Text(continueBadgeDisplayText)
+-                .font(.system(size: 22, weight: .semibold))
++                .font(.system(size: 18, weight: .semibold))
+                 .foregroundColor(.white)
+                 .lineLimit(1)
+                 .minimumScaleFactor(0.65)
 diff --git a/tvosApp/NuvioTV/Sources/UI/Player/PlayerControls.swift b/tvosApp/NuvioTV/Sources/UI/Player/PlayerControls.swift
 index 725799fd5..bbc411a69 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Player/PlayerControls.swift
@@ -295,7 +358,7 @@ index 725799fd5..bbc411a69 100644
      }
  
 diff --git a/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift b/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
-index 647732783..aa1382fa9 100644
+index 647732783..25b75b33e 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
 @@ -4486,6 +4486,11 @@ private struct AccountSettingsView: View {
@@ -310,7 +373,7 @@ index 647732783..aa1382fa9 100644
  
      private var accountStatusText: String {
          guard isAuthenticated else {
-@@ -4586,6 +4591,38 @@ private struct AccountSettingsView: View {
+@@ -4586,6 +4591,29 @@ private struct AccountSettingsView: View {
                  .opacity(activeProfile != nil && onChangeProfileAvatar != nil ? 1 : 0.46)
                  .disabled(activeProfile == nil || onChangeProfileAvatar == nil)
  
@@ -337,19 +400,10 @@ index 647732783..aa1382fa9 100644
 +                    Text("Includes API keys and sign ins. Name, avatar and accent color stay.")
 +                }
 +
-+                SettingsActionRow(
-+                    title: "Apply Clean Look",
-+                    subtitle: "Side menu, landscape posters, large header, black background",
-+                    value: "Apply",
-+                    accentColor: accentColor
-+                ) {
-+                    ProfileSettings.applyCleanLook()
-+                }
-+
                  SettingsActionRow(
                      title: L10n.string("profile_background_title", fallback: "Profile Background"),
                      subtitle: L10n.string(
-@@ -30973,10 +31010,10 @@ private extension View {
+@@ -30973,10 +31001,10 @@ private extension View {
                  .environment(\.onGlassPanel, true)
                  .glassEffect(.regular, in: shape)
          } else {
