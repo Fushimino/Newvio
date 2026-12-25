@@ -96,7 +96,7 @@ index b9c7b7b59..b5cb075b6 100644
          if Thread.isMainThread {
              NotificationCenter.default.post(name: settingsChangedNotification, object: nil)
 diff --git a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
-index 08301f33e..5389dce05 100644
+index 08301f33e..20001153a 100644
 --- a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
 +++ b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
 @@ -7192,6 +7192,7 @@ private struct TVMainTabView: View {
@@ -107,16 +107,53 @@ index 08301f33e..5389dce05 100644
          .sheet(isPresented: $showingReauthSheet) {
              ReauthSheet(auth: authManager) {
                  syncManager.beginPostLoginSync()
-@@ -7431,7 +7432,7 @@ private struct TVNuvioRail: View {
+@@ -7410,6 +7411,7 @@ private struct TVNuvioRail: View {
+         // item, so from the top of a page it would not reach the sidebar. This
+         // full-height strip is level with everything. It takes the focus and
+         // passes it to the current section.
++        .opacity(hasFocus || entryStripFocused ? 1 : 0.011)
+         .disabled(isDisabled)
+         .background(alignment: .leading) {
+             Color.clear
+@@ -7431,7 +7433,7 @@ private struct TVNuvioRail: View {
          .frame(maxHeight: .infinity)
          // A solid panel with a hard edge, as on desktop: the page never shows
          // through the labels.
 -        .background(backgroundColor)
-+        .background(.ultraThinMaterial)
++        .background(Rectangle().fill(.ultraThinMaterial).opacity(hasFocus || entryStripFocused ? 1 : 0))
          .animation(Self.motion, value: isExpanded)
          .animation(Self.motion, value: showsProfiles)
          .focusSection()
-@@ -19347,13 +19348,14 @@ struct TVHeroView: View {
+@@ -9102,6 +9104,28 @@ struct TVHomeView: View {
+             )
+             .equatable()
+ 
++            // Color wash made from the focused title's own artwork.
++            if let wash = (homeBackdropURL ?? "").isEmpty ? nil : URL(string: homeBackdropURL ?? "") {
++                GeometryReader { proxy in
++                    AsyncImage(url: wash, transaction: Transaction(animation: .easeInOut(duration: 0.6))) { phase in
++                        if let image = phase.image {
++                            image.resizable().scaledToFill()
++                        } else {
++                            Color.clear
++                        }
++                    }
++                    .frame(width: proxy.size.width, height: proxy.size.height)
++                    .blur(radius: 140, opaque: true)
++                    .saturation(1.8)
++                    .opacity(0.6)
++                    .mask(LinearGradient(colors: [.clear, .black.opacity(0.5), .black],
++                                         startPoint: .topTrailing, endPoint: .bottomLeading))
++                    .blendMode(.screen)
++                }
++                .ignoresSafeArea()
++                .allowsHitTesting(false)
++            }
++
+             // 3. Scrollable catalog rows overlay, with pinned Hero at the top
+             VStack(alignment: .leading, spacing: 0) {
+                 if showsLoading {
+@@ -19347,29 +19371,26 @@ struct TVHeroView: View {
          // An AniList title's name under its logo: the logo shrinks and the description gives
          // up a line, so the name never has to be cut short in the hero's fixed height.
          let nameBelow = meta.logoUrl == nil ? nil : AniListMetaBuilder.nameUnderLogo(meta)
@@ -133,16 +170,15 @@ index 08301f33e..5389dce05 100644
                      .lineLimit(2)
                      .foregroundColor(.white)
              }
-@@ -19363,13 +19365,18 @@ struct TVHeroView: View {
-             if let continueItem {
-                 Text(continueItem.isUpNextEntry ? continueItem.upNextBadgeText : continueItem.remainingText.uppercased())
-                     .font(.appFont(size: 22, weight: .semibold))
-+                    .padding(.horizontal, 18)
-+                    .padding(.vertical, 8)
-+                    .background(.ultraThinMaterial, in: Capsule())
-                     .foregroundColor(.white.opacity(contrast.secondaryTextOpacity(0.66)))
-             }
  
+             TVHeroMetaLine(meta: meta, episodeLine: episodeLine, continueItem: continueItem)
+ 
+-            if let continueItem {
+-                Text(continueItem.isUpNextEntry ? continueItem.upNextBadgeText : continueItem.remainingText.uppercased())
+-                    .font(.appFont(size: 22, weight: .semibold))
+-                    .foregroundColor(.white.opacity(contrast.secondaryTextOpacity(0.66)))
+-            }
+-
              if let description = heroDescription {
                  if isHeroDescriptionSpoilerHidden {
                      Text(description)
@@ -153,7 +189,7 @@ index 08301f33e..5389dce05 100644
                          .foregroundColor(.white.opacity(0.48))
                          .italic()
                          .lineSpacing(3)
-@@ -19378,7 +19385,9 @@ struct TVHeroView: View {
+@@ -19378,7 +19399,9 @@ struct TVHeroView: View {
                          .padding(.top, 4)
                  } else {
                      Text(description.wrappedEveryNWords(9))
@@ -164,7 +200,37 @@ index 08301f33e..5389dce05 100644
                          .foregroundColor(.white)
                          .lineSpacing(3)
                          .lineLimit(nameBelow == nil ? 4 : 3)
-@@ -21119,7 +21128,7 @@ extension Color {
+@@ -20904,10 +20927,10 @@ struct TVHeroMetaLine: View {
+             episodeLine ?? meta.localizedTypeLabel,
+             meta.genres?.first,
+             episodeLine == nil ? formattedRuntime : nil,
+-            episodeLine == nil ? releaseDate : (meta.releaseInfo ?? meta.year.map(String.init))
++            meta.year.map(String.init) ?? meta.releaseInfo
+         ].compactMap { $0 }.filter { !$0.isEmpty }
+ 
+-        let badge = meta.statusBadgeLabel
++        let badge: String? = nil
+         let isEpisodeMode = episodeRatingsIdentifier != nil
+         let episodeId = episodeRatingsIdentifier
+         // Include the active profile and rating settings: catalog enrichment can add IDs, and
+@@ -20926,7 +20949,7 @@ struct TVHeroMetaLine: View {
+             return AddonRatingsService.cachedHeroRatings(for: meta)
+         }()
+         let cachedTitleFallback = homeHeroRatingsEnabled ? AddonRatingsService.cachedHeroRatings(for: meta) : nil
+-        let ratingBadges: [TvRatingBadge] = {
++        let allBadges: [TvRatingBadge] = {
+             guard homeHeroRatingsEnabled else { return [] }
+             if isEpisodeMode {
+                 return TvRatingBadge.badges(from: AddonRatingsService.heroEpisodeDisplayRatings(
+@@ -20939,6 +20962,7 @@ struct TVHeroMetaLine: View {
+                 return TvRatingBadge.badges(from: AddonRatingsService.heroDisplayRatings(for: meta, fetched: fetched ?? cached))
+             }
+         }()
++        let ratingBadges = Array(allBadges.prefix(1))
+         let ratingsPending = homeHeroRatingsEnabled && fetched == nil && cached == nil
+         let primaryValues = values
+         let showSecondLine = badge != nil || !ratingBadges.isEmpty || ratingsPending
+@@ -21119,7 +21143,7 @@ extension Color {
      /// App body background. AMOLED forces pure black; otherwise the selected
      /// background tint (Settings → Appearance → App Background) is used.
      static func nuvioBackground(amoled: Bool, body: String = SettingsBackground.charcoal.rawValue) -> Color {
