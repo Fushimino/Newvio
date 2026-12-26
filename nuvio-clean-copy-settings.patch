@@ -82382,7 +82382,7 @@ index ff6906682..2af04c8a8 100644
  
      /// Builds a color from a `#RRGGBB` (or `RRGGBB`) hex string. Falls back to
 diff --git a/tvosApp/NuvioTV/Sources/UI/Branding/NuvioBranding.swift b/tvosApp/NuvioTV/Sources/UI/Branding/NuvioBranding.swift
-index 83aabb300..847df940c 100644
+index 83aabb300..8146144df 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Branding/NuvioBranding.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Branding/NuvioBranding.swift
 @@ -35,7 +35,8 @@ enum NuvioBranding {
@@ -82406,7 +82406,7 @@ index 83aabb300..847df940c 100644
          Group {
              if visible {
                  Group {
-@@ -699,3 +704,69 @@ struct SeasonalHomeSnow: View {
+@@ -699,3 +704,79 @@ struct SeasonalHomeSnow: View {
          }
      }
  }
@@ -82465,7 +82465,7 @@ index 83aabb300..847df940c 100644
 +    return path
 +}
 +
-+private struct NewvioMark: Shape {
++struct NewvioMark: Shape {
 +    func path(in rect: CGRect) -> Path {
 +        newvioPath([(20, 82), (20, 18), (38, 18), (62, 56), (62, 18), (80, 18), (80, 82), (62, 82), (38, 44), (38, 82)], in: rect)
 +    }
@@ -82476,8 +82476,47 @@ index 83aabb300..847df940c 100644
 +        newvioPath([(0, 66), (100, 38), (100, 44), (0, 72)], in: rect)
 +    }
 +}
++
++struct NewvioLogo: View {
++    let tint: Color
++    var body: some View {
++        ZStack {
++            NewvioMark().fill(Color.white)
++            NewvioSlice().fill(tint).mask(NewvioMark())
++        }
++    }
++}
+diff --git a/tvosApp/NuvioTV/Sources/UI/Branding/ProfileLoadingSplash.swift b/tvosApp/NuvioTV/Sources/UI/Branding/ProfileLoadingSplash.swift
+index 11cc8371c..f826ee2bc 100644
+--- a/tvosApp/NuvioTV/Sources/UI/Branding/ProfileLoadingSplash.swift
++++ b/tvosApp/NuvioTV/Sources/UI/Branding/ProfileLoadingSplash.swift
+@@ -39,17 +39,16 @@ struct ProfileLoadingSplash: View {
+             if let url = backgroundURL {
+                 backgroundImage(url)
+             } else {
+-                gradientBackground
++                RadialGradient(colors: [profileColor.opacity(0.5), profileColor.opacity(0.12)],
++                               center: .center, startRadius: 0, endRadius: 1150)
+             }
+ 
+             VStack(spacing: 32 * Self.dp) {
+-                Image("NuvioWordmark")
+-                    .resizable()
+-                    .interpolation(.high)
+-                    .scaledToFit()
+-                    .frame(height: 48 * Self.dp)
+-                    .overlay { SeasonalWordmarkHat() }
+-                    .accessibilityLabel(Text("Nuvio"))
++                NewvioLogo(tint: profileColor)
++                    .frame(width: 110 * Self.dp, height: 110 * Self.dp)
++                Text("Newvio")
++                    .font(.system(size: 34 * Self.dp, weight: .semibold))
++                    .foregroundColor(.white)
+                 NuvioLoadingIndicator(color: SettingsAccent.color(for: theme))
+                     .frame(width: 48 * Self.dp, height: 48 * Self.dp)
+             }
 diff --git a/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift b/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
-index 64b11a461..3d96f3f04 100644
+index 64b11a461..8309002ca 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
 @@ -104,7 +104,7 @@ enum AppPanelStyle {
@@ -82500,7 +82539,20 @@ index 64b11a461..3d96f3f04 100644
          guard let rawValue, !rawValue.isEmpty else { return fallback }
          return CardCornerRadiusOption.from(rawValue: rawValue).radius
      }
-@@ -603,7 +607,7 @@ struct PosterCard: View {
+@@ -325,6 +329,12 @@ struct PosterCard: View {
+     #endif
+ 
+     var body: some View {
++        newvioBase.onChange(of: isFocused) { _, focused in
++            if focused { NewvioGlow.shared.show(meta.posterUrl) }
++        }
++    }
++
++    @ViewBuilder private var newvioBase: some View {
+         #if os(tvOS)
+         if buildsLater {
+             Color.clear
+@@ -603,7 +613,7 @@ struct PosterCard: View {
                          .stroke(AppFocusOutline.color, lineWidth: focusedBorderWidth)
                  }
              }
@@ -82509,7 +82561,7 @@ index 64b11a461..3d96f3f04 100644
              .modifier(TVAppFocusLift(
                  isFocused: showsFocusedAppearance,
                  isActive: tvAppPage,
-@@ -635,6 +639,9 @@ struct PosterCard: View {
+@@ -635,6 +645,9 @@ struct PosterCard: View {
      @ViewBuilder
      private var landscapeOverlay: some View {
          if shouldShowLandscapeOverlay && !usesLoadedCustomLandscapeArtwork {
@@ -82519,7 +82571,7 @@ index 64b11a461..3d96f3f04 100644
              ZStack(alignment: .bottomLeading) {
                  if shouldShowLandscapeGradient {
                      if isTVAppLayout && !reduceTransparency {
-@@ -663,7 +670,7 @@ struct PosterCard: View {
+@@ -663,7 +676,7 @@ struct PosterCard: View {
                      continueLandscapeSummary
                  } else if continueProgress != nil || continueRemainingText != nil {
                      let scale = landscapeOverlayScale
@@ -82528,7 +82580,7 @@ index 64b11a461..3d96f3f04 100644
                                  isActive: showsFocusedAppearance, minimumScaleFactor: 0.82)
                          .frame(maxWidth: cardWidth * 0.82, alignment: .leading)
                          .padding(EdgeInsets(top: 22 * scale, leading: 22 * scale, bottom: 54 * scale, trailing: 22 * scale))
-@@ -720,18 +727,18 @@ struct PosterCard: View {
+@@ -720,18 +733,18 @@ struct PosterCard: View {
          let scale = landscapeOverlayScale
          return VStack(alignment: .leading, spacing: 3) {
              if showsContinueWatchingLabels, let continueEpisodeText {
@@ -82550,7 +82602,7 @@ index 64b11a461..3d96f3f04 100644
                                  isActive: showsFocusedAppearance, minimumScaleFactor: 0.82)
                  }
              }
-@@ -742,7 +749,7 @@ struct PosterCard: View {
+@@ -742,7 +755,7 @@ struct PosterCard: View {
  
      private var fallbackTitle: some View {
          Text(meta.name)
@@ -82559,7 +82611,7 @@ index 64b11a461..3d96f3f04 100644
              .foregroundColor(.white)
              .lineLimit(2)
      }
-@@ -2579,7 +2586,7 @@ struct LiquidGlassCardModifier: ViewModifier {
+@@ -2579,7 +2592,7 @@ struct LiquidGlassCardModifier: ViewModifier {
                                  lineWidth: 1.5
                              )
                      } else {
@@ -82568,7 +82620,7 @@ index 64b11a461..3d96f3f04 100644
                      }
                  }
          } else {
-@@ -2630,7 +2637,7 @@ struct PosterCardSurface: ViewModifier {
+@@ -2630,7 +2643,7 @@ struct PosterCardSurface: ViewModifier {
                              lineWidth: 1.5
                          )
                      } else {
@@ -82577,7 +82629,7 @@ index 64b11a461..3d96f3f04 100644
                      }
                  }
          } else {
-@@ -5409,3 +5416,68 @@ extension View {
+@@ -5409,3 +5422,118 @@ extension View {
          )
      }
  }
@@ -82644,6 +82696,56 @@ index 64b11a461..3d96f3f04 100644
 +            }
 +        }
 +        .clipped()
++    }
++}
++
++/// Remembers how bright the focused poster is.
++@MainActor final class NewvioGlow: ObservableObject {
++    static let shared = NewvioGlow()
++    @Published var brightness: Double = 0.5
++    private var task: Task<Void, Never>?
++
++    func show(_ poster: String?) {
++        task?.cancel()
++        guard let poster, let url = URL(string: poster) else { return }
++        task = Task {
++            try? await Task.sleep(nanoseconds: 150_000_000)
++            guard !Task.isCancelled,
++                  let (data, _) = try? await URLSession.shared.data(from: url),
++                  let image = UIImage(data: data)?.cgImage else { return }
++            var pixel = [UInt8](repeating: 0, count: 4)
++            pixel.withUnsafeMutableBytes { buffer in
++                CGContext(data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
++                          space: CGColorSpaceCreateDeviceRGB(),
++                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
++                    .draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
++            }
++            guard !Task.isCancelled else { return }
++            brightness = (0.299 * Double(pixel[0]) + 0.587 * Double(pixel[1]) + 0.114 * Double(pixel[2])) / 255
++        }
++    }
++}
++
++/// Left to right wash in the profile's accent color, lighter for brighter posters.
++struct NewvioBackdrop: View {
++    @ObservedObject private var glow = NewvioGlow.shared
++    var body: some View {
++        ZStack {
++            Color.black
++            LinearGradient(colors: [AppFocusOutline.color.opacity(0.12 + 0.45 * glow.brightness), .clear],
++                           startPoint: .leading, endPoint: .trailing)
++        }
++        .animation(.easeInOut(duration: 0.5), value: glow.brightness)
++        .ignoresSafeArea()
++    }
++}
++
++/// The sliced accent that marks Newvio row headings.
++struct NewvioRowMark: View {
++    var body: some View {
++        Capsule().fill(AppFocusOutline.color)
++            .frame(width: 7, height: 30)
++            .rotationEffect(.degrees(18))
 +    }
 +}
 diff --git a/tvosApp/NuvioTV/Sources/UI/Details/DetailsScreen.swift b/tvosApp/NuvioTV/Sources/UI/Details/DetailsScreen.swift
@@ -82762,17 +82864,60 @@ index a38a8304e..aa33413a8 100644
      private var cardWidth: CGFloat { homeLayout == "Compact" ? 170 : 210 }
      private var cardHeight: CGFloat { homeLayout == "Compact" ? 255 : 315 }
      private var spacing: CGFloat { homeLayout == "Compact" ? 22 : 28 }
+diff --git a/tvosApp/NuvioTV/Sources/UI/Home/SurpriseMeView.swift b/tvosApp/NuvioTV/Sources/UI/Home/SurpriseMeView.swift
+index 13424658e..bb7a067a7 100644
+--- a/tvosApp/NuvioTV/Sources/UI/Home/SurpriseMeView.swift
++++ b/tvosApp/NuvioTV/Sources/UI/Home/SurpriseMeView.swift
+@@ -58,7 +58,7 @@ struct SurpriseMeView: View {
+         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+         .background {
+             ZStack {
+-                Color.nuvioBackground(amoled: amoled, body: bodyColor)
++                NewvioBackdrop()
+                 if let pick {
+                     backdrop(for: pick)
+                 }
+diff --git a/tvosApp/NuvioTV/Sources/UI/Home/TVCatalogRow.swift b/tvosApp/NuvioTV/Sources/UI/Home/TVCatalogRow.swift
+index 27787c190..da78768c6 100644
+--- a/tvosApp/NuvioTV/Sources/UI/Home/TVCatalogRow.swift
++++ b/tvosApp/NuvioTV/Sources/UI/Home/TVCatalogRow.swift
+@@ -2101,6 +2101,8 @@ struct TVHomeCatalogGridSection: View {
+         VStack(alignment: .leading, spacing: 18) {
+             HStack(alignment: .center, spacing: 14) {
+                 Text(section.title)
++                    .padding(.leading, 22)
++                    .overlay(alignment: .leading) { NewvioRowMark() }
+                     .font(.appFont(size: 30, weight: TVAppHome.rowTitleWeight(lightPage: tvAppLightPage)))
+                     .foregroundColor(TVAppHome.rowTitleColor(lightPage: tvAppLightPage, onArt: titleOnArt))
+ 
+@@ -2316,6 +2318,8 @@ struct TVHomeCatalogBrowseView: View {
+             VStack(alignment: .leading, spacing: 20) {
+                 VStack(alignment: .leading, spacing: 6) {
+                     Text(section.title)
++                        .padding(.leading, 22)
++                        .overlay(alignment: .leading) { NewvioRowMark() }
+                         .font(.system(size: 42, weight: .bold))
+                         .foregroundColor(.white)
+                         .lineLimit(1)
+@@ -3219,6 +3223,8 @@ struct TVCollectionFolderCard: View {
+                 let labelColor: Color = tvAppLightPage ? TVAppHome.text : .white
+                 VStack(alignment: .leading, spacing: 3) {
+                     Text(displayTitle)
++                        .padding(.leading, 22)
++                        .overlay(alignment: .leading) { NewvioRowMark() }
+                         .font(.system(size: 20, weight: .semibold))
+                         .foregroundColor(labelColor.opacity(0.86))
+                         .lineLimit(1)
 diff --git a/tvosApp/NuvioTV/Sources/UI/Library/LibraryView.swift b/tvosApp/NuvioTV/Sources/UI/Library/LibraryView.swift
-index b6b585dbc..1dbe8afdd 100644
+index b6b585dbc..f438e81e9 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Library/LibraryView.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Library/LibraryView.swift
-@@ -341,7 +341,8 @@ public struct LibraryView: View {
+@@ -341,7 +341,7 @@ public struct LibraryView: View {
      
      public var body: some View {
          ZStack(alignment: .top) {
 -            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            LinearGradient(colors: [AppFocusOutline.color.opacity(0.32), .black], startPoint: .topTrailing, endPoint: .bottomLeading)
-+                .background(Color.black).ignoresSafeArea()
++            NewvioBackdrop()
  
              VStack(alignment: .leading, spacing: 24) {
                  Text(L10n.string("library_title", fallback: "Library"))
@@ -82799,49 +82944,46 @@ index 79df09903..4b6c6a0cf 100644
      }
  
 diff --git a/tvosApp/NuvioTV/Sources/UI/Search/NativeSearchView.swift b/tvosApp/NuvioTV/Sources/UI/Search/NativeSearchView.swift
-index d9452b52d..1984ae2d0 100644
+index d9452b52d..905eb71e1 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Search/NativeSearchView.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Search/NativeSearchView.swift
-@@ -320,7 +320,8 @@ struct NativeSearchView: View {
+@@ -320,7 +320,7 @@ struct NativeSearchView: View {
  
      var body: some View {
          ZStack(alignment: .top) {
 -            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            LinearGradient(colors: [AppFocusOutline.color.opacity(0.32), .black], startPoint: .topTrailing, endPoint: .bottomLeading)
-+                .background(Color.black).ignoresSafeArea()
++            NewvioBackdrop()
  
              TVOSKeyboardLayoutDetector(
                  layoutMode: $detectedKeyboardMode,
 diff --git a/tvosApp/NuvioTV/Sources/UI/Search/NetflixSearchView.swift b/tvosApp/NuvioTV/Sources/UI/Search/NetflixSearchView.swift
-index 500424dee..5a5d134dd 100644
+index 500424dee..3fdce35c1 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Search/NetflixSearchView.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Search/NetflixSearchView.swift
-@@ -160,7 +160,8 @@ struct NetflixSearchView: View {
+@@ -160,7 +160,7 @@ struct NetflixSearchView: View {
  
      var body: some View {
          ZStack(alignment: .top) {
 -            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            LinearGradient(colors: [AppFocusOutline.color.opacity(0.32), .black], startPoint: .topTrailing, endPoint: .bottomLeading)
-+                .background(Color.black).ignoresSafeArea()
++            NewvioBackdrop()
  
              TVOSKeyboardLayoutDetector(
                  layoutMode: $detectedKeyboardMode,
 diff --git a/tvosApp/NuvioTV/Sources/UI/Search/SearchView.swift b/tvosApp/NuvioTV/Sources/UI/Search/SearchView.swift
-index 16d8e3449..3085647be 100644
+index 16d8e3449..34419c09f 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Search/SearchView.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Search/SearchView.swift
-@@ -78,7 +78,8 @@ struct SearchView: View {
+@@ -78,7 +78,7 @@ struct SearchView: View {
  
      var body: some View {
          ZStack(alignment: .top) {
 -            Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea()
-+            LinearGradient(colors: [AppFocusOutline.color.opacity(0.32), .black], startPoint: .topTrailing, endPoint: .bottomLeading)
-+                .background(Color.black).ignoresSafeArea()
++            NewvioBackdrop()
  
              VStack(alignment: .leading, spacing: 24) {
                  header
 diff --git a/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift b/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
-index cb32fa42f..cca3c7d7f 100644
+index cb32fa42f..43cb94337 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
 @@ -2623,7 +2623,7 @@ struct SettingsView: View {
@@ -82853,6 +82995,15 @@ index cb32fa42f..cca3c7d7f 100644
      @AppStorage(SettingsKey.useDesktopSettingsLayout) private var useDesktopSettingsLayout = false
      @AppStorage(SettingsKey.essentialModeEnabled) private var essentialModeEnabled = false
      @AppStorage(WhatsNewSettings.dismissedVersionKey, store: .standard) private var whatsNewDismissedVersion = ""
+@@ -2842,7 +2842,7 @@ struct SettingsView: View {
+                 }
+             }
+         }
+-        .background(Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea())
++        .background(NewvioBackdrop())
+         .background {
+             TopBarEntryFocusObserver(
+                 isEnabled: isTopBarEntryObserverEnabled,
 @@ -3597,7 +3597,7 @@ private struct SettingsSearchPane: View {
      let onOpen: (SettingsSearchEntry) -> Void
  
