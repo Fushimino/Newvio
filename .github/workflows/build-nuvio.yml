@@ -11,17 +11,26 @@ jobs:
         with:
           path: mine
 
-      - name: Get the Nuvio 3.6.0 source
+      - name: Get the Nuvio 3.6.1 source
         uses: actions/checkout@v4
         with:
           repository: bobsupra/NuvioTVOS
-          ref: tvos-beta-3.6.0
+          ref: tvos-beta-3.6.1
           submodules: recursive
           path: app
 
       - name: Apply the patch
         working-directory: app
         run: git apply ../mine/nuvio-clean-copy-settings.patch
+
+      - name: Add TMDB key if provided
+        working-directory: app
+        env:
+          TMDB: ${{ secrets.TMDB_API_KEY }}
+        run: |
+          if [ -n "$TMDB" ]; then
+            echo "TMDB_API_KEY = $TMDB" > tvosApp/Configurations/Secrets.local.xcconfig
+          fi
 
       - name: Install Tuist
         run: brew install tuist
