@@ -1,4 +1,4 @@
-name: Build Nuvio IPA
+name: Build Newvio IPA
 on:
   workflow_dispatch:
   schedule:
@@ -40,8 +40,11 @@ jobs:
         working-directory: app
         run: bash scripts/build-ipa.sh
 
+      - name: Name the file
+        run: mv app/build-ipa/NuvioTV-unsigned.ipa app/build-ipa/Newvio.ipa
+
       - name: Save the IPA
         uses: actions/upload-artifact@v4
         with:
-          name: NuvioTV-unsigned
-          path: app/build-ipa/NuvioTV-unsigned.ipa
+          name: Newvio
+          path: app/build-ipa/Newvio.ipa
