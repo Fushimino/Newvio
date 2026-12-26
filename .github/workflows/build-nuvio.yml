@@ -1,5 +1,8 @@
 name: Build Nuvio IPA
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 12 * * 1"
 
 jobs:
   build:
@@ -11,26 +14,24 @@ jobs:
         with:
           path: mine
 
-      - name: Get the Nuvio 3.6.1 source
+      - name: Find the newest release
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "tag=$(gh api repos/bobsupra/NuvioTVOS/releases/latest --jq .tag_name)" >> "$GITHUB_OUTPUT"
+
+      - name: Get the newest source
         uses: actions/checkout@v4
         with:
           repository: bobsupra/NuvioTVOS
-          ref: tvos-beta-3.6.1
+          ref: ${{ steps.latest.outputs.tag }}
+          fetch-depth: 0
           submodules: recursive
           path: app
 
       - name: Apply the patch
         working-directory: app
-        run: git apply ../mine/nuvio-clean-copy-settings.patch
-
-      - name: Add TMDB key if provided
-        working-directory: app
-        env:
-          TMDB: ${{ secrets.TMDB_API_KEY }}
-        run: |
-          if [ -n "$TMDB" ]; then
-            echo "TMDB_API_KEY = $TMDB" > tvosApp/Configurations/Secrets.local.xcconfig
-          fi
+        run: git apply --3way ../mine/nuvio-clean-copy-settings.patch
 
       - name: Install Tuist
         run: brew install tuist
