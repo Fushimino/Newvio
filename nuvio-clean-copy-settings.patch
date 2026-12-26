@@ -1,8 +1,21 @@
+diff --git a/tvosApp/NuvioTV/Info.plist b/tvosApp/NuvioTV/Info.plist
+index 468509670..d37895dce 100644
+--- a/tvosApp/NuvioTV/Info.plist
++++ b/tvosApp/NuvioTV/Info.plist
+@@ -54,7 +54,7 @@
+ 		<string>zh-Hant</string>
+ 	</array>
+ 	<key>CFBundleDisplayName</key>
+-	<string>Nuvio TV</string>
++	<string>Newvio</string>
+ 	<key>CFBundleExecutable</key>
+ 	<string>$(EXECUTABLE_NAME)</string>
+ 	<key>CFBundleIconFile</key>
 diff --git a/tvosApp/NuvioTV/Sources/DomainModels.swift b/tvosApp/NuvioTV/Sources/DomainModels.swift
-index f3aaa202e..1ab1d4845 100644
+index 057ada410..ccf9a2158 100644
 --- a/tvosApp/NuvioTV/Sources/DomainModels.swift
 +++ b/tvosApp/NuvioTV/Sources/DomainModels.swift
-@@ -1208,3 +1208,10 @@ public class StremioService {
+@@ -1217,3 +1217,10 @@ public class StremioService {
          return []
      }
  }
@@ -14,10 +27,10 @@ index f3aaa202e..1ab1d4845 100644
 +    }
 +}
 diff --git a/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift b/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift
-index b9c7b7b59..791b39485 100644
+index 069e8c41a..6dec4eac2 100644
 --- a/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift
 +++ b/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift
-@@ -14107,6 +14107,85 @@ enum ProfileSettings {
+@@ -14320,6 +14320,86 @@ enum ProfileSettings {
  
      private static var profileLocalTraktKeys: Set<String> { profileLocalIntegrationKeys }
  
@@ -83,7 +96,7 @@ index b9c7b7b59..791b39485 100644
 +
 +    /// Sets the clean layout once per profile, so later changes in Settings stick.
 +    static func applyDefaultLookOnce() {
-+        let marker = "nuvio.tv.cleanLookApplied"
++        let marker = "nuvio.tv.cleanLookApplied.v2"
 +        guard activeProfileID != nil, !current.bool(forKey: marker) else { return }
 +        applyCleanLook()
 +        current.set(true, forKey: marker)
@@ -91,12 +104,13 @@ index b9c7b7b59..791b39485 100644
 +
 +    /// Turns on the built in options that make up the clean layout.
 +    static func applyCleanLook() {
-+        for key in [SettingsKey.amoled, SettingsKey.heroEnabled, SettingsKey.fullscreenHeroBackdrop,
++        for key in [SettingsKey.amoled, SettingsKey.heroEnabled, SettingsKey.ambientMode,
 +                    SettingsKey.landscapePosters, SettingsKey.continueWatchingLandscape,
 +                    SettingsKey.continueWatchingVisible] {
 +            current.set(true, forKey: key)
 +        }
 +        current.set(false, forKey: SettingsKey.useTopNavigation)
++        current.set(false, forKey: SettingsKey.fullscreenHeroBackdrop)
 +        notifySettingsChanged()
 +    }
 +
@@ -104,10 +118,32 @@ index b9c7b7b59..791b39485 100644
          if Thread.isMainThread {
              NotificationCenter.default.post(name: settingsChangedNotification, object: nil)
 diff --git a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
-index 08301f33e..0f1c32a56 100644
+index ff6906682..2af04c8a8 100644
 --- a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
 +++ b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
-@@ -7192,6 +7192,13 @@ private struct TVMainTabView: View {
+@@ -6808,8 +6808,8 @@ private struct TVMainTabSettingsObserver: View {
+     @AppStorage(SettingsKey.showCalendarTab) private var showCalendarTab = true
+     @AppStorage(SettingsKey.showDownloadsTab) private var showDownloadsTab = true
+     @AppStorage(SettingsKey.showSurpriseMeTab) private var showSurpriseMeTab = false
+-    @AppStorage(SettingsKey.useTopNavigation) private var useTopNavigation = false
+-    @AppStorage(SettingsKey.useNuvioRail) private var useNuvioRail = false
++    private var useTopNavigation: Bool { false }
++    private var useNuvioRail: Bool { true }
+     @AppStorage(SettingsKey.doubleBackToExit) private var doubleBackToExit = false
+     @AppStorage(SettingsKey.showWatchPartyTab) private var showWatchPartyTab = true
+     @AppStorage(SettingsKey.nativeIPTVEnabled) private var nativeIPTVEnabled = false
+@@ -6957,8 +6957,8 @@ private struct TVMainTabView: View {
+     /// Hidden, it is there while the viewer has it open from the corner, a title or by voice.
+     private var showDownloadsTab: Bool { tabSettings.showDownloadsTab || selectedTab == .downloads }
+     private var showSurpriseMeTab: Bool { tabSettings.showSurpriseMeTab }
+-    private var useTopNavigation: Bool { tabSettings.useTopNavigation }
+-    private var useNuvioRail: Bool { tabSettings.useNuvioRail }
++    private var useTopNavigation: Bool { false }
++    private var useNuvioRail: Bool { true }
+     private var doubleBackToExit: Bool { tabSettings.doubleBackToExit }
+     private var showWatchPartyTab: Bool { tabSettings.showWatchPartyTab }
+     private var nativeIPTVEnabled: Bool { tabSettings.nativeIPTVEnabled }
+@@ -7823,6 +7823,13 @@ private struct TVMainTabView: View {
          )
          .background(NativeTopBarClock(enabled: useTopNavigation))
          .background(Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea())
@@ -121,7 +157,7 @@ index 08301f33e..0f1c32a56 100644
          .sheet(isPresented: $showingReauthSheet) {
              ReauthSheet(auth: authManager) {
                  syncManager.beginPostLoginSync()
-@@ -7410,6 +7417,7 @@ private struct TVNuvioRail: View {
+@@ -8041,6 +8048,7 @@ private struct TVNuvioRail: View {
          // item, so from the top of a page it would not reach the sidebar. This
          // full-height strip is level with everything. It takes the focus and
          // passes it to the current section.
@@ -129,7 +165,7 @@ index 08301f33e..0f1c32a56 100644
          .disabled(isDisabled)
          .background(alignment: .leading) {
              Color.clear
-@@ -7431,7 +7439,7 @@ private struct TVNuvioRail: View {
+@@ -8062,7 +8070,7 @@ private struct TVNuvioRail: View {
          .frame(maxHeight: .infinity)
          // A solid panel with a hard edge, as on desktop: the page never shows
          // through the labels.
@@ -138,9 +174,18 @@ index 08301f33e..0f1c32a56 100644
          .animation(Self.motion, value: isExpanded)
          .animation(Self.motion, value: showsProfiles)
          .focusSection()
-@@ -9102,6 +9110,28 @@ struct TVHomeView: View {
-             )
-             .equatable()
+@@ -9325,7 +9333,7 @@ private struct TVHomeSettingsObserver: View {
+     @AppStorage(SettingsKey.smoothFocus) private var smoothFocus = true
+     @AppStorage(SettingsKey.homeLayout) private var homeLayout = "Modern"
+     @AppStorage(SettingsKey.tvAppPageAppearance) private var tvAppPageAppearance = TVAppHome.PageAppearance.light.rawValue
+-    @AppStorage(SettingsKey.useTopNavigation) private var useTopNavigation = false
++    private var useTopNavigation: Bool { false }
+     @AppStorage(SettingsKey.gridRows) private var storedGridRows = TVHomeGridLayout.defaultRows
+     @AppStorage(SettingsKey.gridItemsPerRow) private var storedGridItemsPerRow = TVHomeGridLayout.defaultItemsPerRow
+     private var gridRows: Int { TVHomeLayout.effectiveGridRows(storedGridRows, layout: homeLayout) }
+@@ -9819,6 +9827,28 @@ struct TVHomeView: View {
+                 .equatable()
+             }
  
 +            // Color wash made from the focused title's own artwork.
 +            if let wash = (homeBackdropURL ?? "").isEmpty ? nil : URL(string: homeBackdropURL ?? "") {
@@ -167,7 +212,7 @@ index 08301f33e..0f1c32a56 100644
              // 3. Scrollable catalog rows overlay, with pinned Hero at the top
              VStack(alignment: .leading, spacing: 0) {
                  if showsLoading {
-@@ -19347,29 +19377,26 @@ struct TVHeroView: View {
+@@ -20872,29 +20902,26 @@ struct TVHeroView: View {
          // An AniList title's name under its logo: the logo shrinks and the description gives
          // up a line, so the name never has to be cut short in the hero's fixed height.
          let nameBelow = meta.logoUrl == nil ? nil : AniListMetaBuilder.nameUnderLogo(meta)
@@ -203,7 +248,7 @@ index 08301f33e..0f1c32a56 100644
                          .foregroundColor(.white.opacity(0.48))
                          .italic()
                          .lineSpacing(3)
-@@ -19378,7 +19405,9 @@ struct TVHeroView: View {
+@@ -20903,7 +20930,9 @@ struct TVHeroView: View {
                          .padding(.top, 4)
                  } else {
                      Text(description.wrappedEveryNWords(9))
@@ -214,7 +259,7 @@ index 08301f33e..0f1c32a56 100644
                          .foregroundColor(.white)
                          .lineSpacing(3)
                          .lineLimit(nameBelow == nil ? 4 : 3)
-@@ -20904,10 +20933,10 @@ struct TVHeroMetaLine: View {
+@@ -22715,10 +22744,10 @@ struct TVHeroMetaLine: View {
              episodeLine ?? meta.localizedTypeLabel,
              meta.genres?.first,
              episodeLine == nil ? formattedRuntime : nil,
@@ -227,7 +272,7 @@ index 08301f33e..0f1c32a56 100644
          let isEpisodeMode = episodeRatingsIdentifier != nil
          let episodeId = episodeRatingsIdentifier
          // Include the active profile and rating settings: catalog enrichment can add IDs, and
-@@ -20926,7 +20955,7 @@ struct TVHeroMetaLine: View {
+@@ -22737,7 +22766,7 @@ struct TVHeroMetaLine: View {
              return AddonRatingsService.cachedHeroRatings(for: meta)
          }()
          let cachedTitleFallback = homeHeroRatingsEnabled ? AddonRatingsService.cachedHeroRatings(for: meta) : nil
@@ -236,7 +281,7 @@ index 08301f33e..0f1c32a56 100644
              guard homeHeroRatingsEnabled else { return [] }
              if isEpisodeMode {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroEpisodeDisplayRatings(
-@@ -20939,6 +20968,7 @@ struct TVHeroMetaLine: View {
+@@ -22750,6 +22779,7 @@ struct TVHeroMetaLine: View {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroDisplayRatings(for: meta, fetched: fetched ?? cached))
              }
          }()
@@ -244,7 +289,7 @@ index 08301f33e..0f1c32a56 100644
          let ratingsPending = homeHeroRatingsEnabled && fetched == nil && cached == nil
          let primaryValues = values
          let showSecondLine = badge != nil || !ratingBadges.isEmpty || ratingsPending
-@@ -21119,7 +21149,7 @@ extension Color {
+@@ -22930,7 +22960,7 @@ extension Color {
      /// App body background. AMOLED forces pure black; otherwise the selected
      /// background tint (Settings → Appearance → App Background) is used.
      static func nuvioBackground(amoled: Bool, body: String = SettingsBackground.charcoal.rawValue) -> Color {
@@ -254,7 +299,7 @@ index 08301f33e..0f1c32a56 100644
  
      /// Builds a color from a `#RRGGBB` (or `RRGGBB`) hex string. Falls back to
 diff --git a/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift b/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
-index e797643dd..f70652e83 100644
+index 64b11a461..97750dece 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
 @@ -104,7 +104,7 @@ enum AppPanelStyle {
@@ -270,54 +315,63 @@ index e797643dd..f70652e83 100644
      static let defaultCardSizeRaw = CardSizeOption.standard.rawValue
  
      static func cornerRadius(for rawValue: String?, fallback: CGFloat = 16) -> CGFloat {
-+        max(chosenCornerRadius(for: rawValue, fallback: fallback), 22)
++        max(chosenCornerRadius(for: rawValue, fallback: fallback), 14)
 +    }
 +
 +    private static func chosenCornerRadius(for rawValue: String?, fallback: CGFloat) -> CGFloat {
          guard let rawValue, !rawValue.isEmpty else { return fallback }
          return CardCornerRadiusOption.from(rawValue: rawValue).radius
      }
-@@ -595,7 +599,7 @@ struct PosterCard: View {
+@@ -603,7 +607,7 @@ struct PosterCard: View {
                          .stroke(AppFocusOutline.color, lineWidth: focusedBorderWidth)
                  }
              }
 -            .shadow(color: .black.opacity(shadowOpacity), radius: shadowRadius)
 +            .shadow(color: .black.opacity(shadowOpacity), radius: shadowRadius * 2, y: 14)
+             .modifier(TVAppFocusLift(
+                 isFocused: showsFocusedAppearance,
+                 isActive: tvAppPage,
+@@ -634,7 +638,7 @@ struct PosterCard: View {
  
-             if showsPosterTitle {
-                 MarqueeText(
-@@ -647,7 +651,7 @@ struct PosterCard: View {
-                 if continueEpisodeText != nil {
+     @ViewBuilder
+     private var landscapeOverlay: some View {
+-        if shouldShowLandscapeOverlay && !usesLoadedCustomLandscapeArtwork {
++        if shouldShowLandscapeOverlay && !usesLoadedCustomLandscapeArtwork && !showsPosterTitle {
+             ZStack(alignment: .bottomLeading) {
+                 if shouldShowLandscapeGradient {
+                     if isTVAppLayout && !reduceTransparency {
+@@ -663,7 +667,7 @@ struct PosterCard: View {
                      continueLandscapeSummary
                  } else if continueProgress != nil || continueRemainingText != nil {
--                    MarqueeText(meta.name, size: 28, weight: .semibold, color: .white,
-+                    MarqueeText(meta.name, size: 21, weight: .semibold, color: .white,
+                     let scale = landscapeOverlayScale
+-                    MarqueeText(meta.name, size: 28 * scale, weight: .semibold, color: .white,
++                    MarqueeText(meta.name, size: 21 * scale, weight: .semibold, color: .white,
                                  isActive: showsFocusedAppearance, minimumScaleFactor: 0.82)
                          .frame(maxWidth: cardWidth * 0.82, alignment: .leading)
-                         .padding(EdgeInsets(top: 22, leading: 22, bottom: 54, trailing: 22))
-@@ -676,18 +680,18 @@ struct PosterCard: View {
-     private var continueLandscapeSummary: some View {
-         VStack(alignment: .leading, spacing: 3) {
+                         .padding(EdgeInsets(top: 22 * scale, leading: 22 * scale, bottom: 54 * scale, trailing: 22 * scale))
+@@ -720,18 +724,18 @@ struct PosterCard: View {
+         let scale = landscapeOverlayScale
+         return VStack(alignment: .leading, spacing: 3) {
              if showsContinueWatchingLabels, let continueEpisodeText {
--                MarqueeText(continueEpisodeText, size: 25, weight: .medium, color: .white,
-+                MarqueeText(continueEpisodeText, size: 19, weight: .medium, color: .white,
+-                MarqueeText(continueEpisodeText, size: 25 * scale, weight: .medium, color: .white,
++                MarqueeText(continueEpisodeText, size: 19 * scale, weight: .medium, color: .white,
                              isActive: showsFocusedAppearance)
              }
  
--            MarqueeText(meta.name, size: 28, weight: .semibold, color: .white,
-+            MarqueeText(meta.name, size: 21, weight: .semibold, color: .white,
+-            MarqueeText(meta.name, size: 28 * scale, weight: .semibold, color: .white,
++            MarqueeText(meta.name, size: 21 * scale, weight: .semibold, color: .white,
                          isActive: showsFocusedAppearance, minimumScaleFactor: 0.82)
  
              if showsContinueWatchingLabels, let continueEpisodeTitleText, !continueEpisodeTitleText.isEmpty {
                  if !(hideUnwatchedEpisodeTitles
                      && continueIsUpNext
                      && !(revealNextEpisodeSpoilers && continueEpisodeSpoilerRevealable)) {
--                    MarqueeText(continueEpisodeTitleText, size: 23, weight: .medium, color: .white.opacity(0.66),
-+                    MarqueeText(continueEpisodeTitleText, size: 18, weight: .medium, color: .white.opacity(0.66),
+-                    MarqueeText(continueEpisodeTitleText, size: 23 * scale, weight: .medium, color: .white.opacity(0.66),
++                    MarqueeText(continueEpisodeTitleText, size: 18 * scale, weight: .medium, color: .white.opacity(0.66),
                                  isActive: showsFocusedAppearance, minimumScaleFactor: 0.82)
                  }
              }
-@@ -698,7 +702,7 @@ struct PosterCard: View {
+@@ -742,7 +746,7 @@ struct PosterCard: View {
  
      private var fallbackTitle: some View {
          Text(meta.name)
@@ -326,17 +380,102 @@ index e797643dd..f70652e83 100644
              .foregroundColor(.white)
              .lineLimit(2)
      }
-@@ -731,7 +735,7 @@ struct PosterCard: View {
-         if showsContinueWatchingLabels, let continueBadgeDisplayText {
-             let badgeRadius = AppCardStyle.badgeCornerRadius(for: cardCornerRadiusSetting, base: 10)
-             Text(continueBadgeDisplayText)
--                .font(.system(size: 22, weight: .semibold))
-+                .font(.system(size: 18, weight: .semibold))
-                 .foregroundColor(.white)
-                 .lineLimit(1)
-                 .minimumScaleFactor(0.65)
+@@ -2579,7 +2583,7 @@ struct LiquidGlassCardModifier: ViewModifier {
+                                 lineWidth: 1.5
+                             )
+                     } else {
+-                        shape.strokeBorder(Color.white.opacity(0.16), lineWidth: 1.0)
++                        shape.strokeBorder(Color.clear, lineWidth: 1.0)
+                     }
+                 }
+         } else {
+@@ -2630,7 +2634,7 @@ struct PosterCardSurface: ViewModifier {
+                             lineWidth: 1.5
+                         )
+                     } else {
+-                        shape.strokeBorder(Color.white.opacity(0.16), lineWidth: 1.0)
++                        shape.strokeBorder(Color.clear, lineWidth: 1.0)
+                     }
+                 }
+         } else {
+diff --git a/tvosApp/NuvioTV/Sources/UI/Details/DetailsScreen.swift b/tvosApp/NuvioTV/Sources/UI/Details/DetailsScreen.swift
+index a38a8304e..c09124f10 100644
+--- a/tvosApp/NuvioTV/Sources/UI/Details/DetailsScreen.swift
++++ b/tvosApp/NuvioTV/Sources/UI/Details/DetailsScreen.swift
+@@ -6417,7 +6417,7 @@ struct TvDetailsContent: View {
+             let playTarget = episodePresentation.playTarget
+             let detailsPosterURL = detailsShowPoster ? posterURLString(for: meta) : nil
+ 
+-            let isTVApp = TVAppHome.isActive(homeLayout)
++            let isTVApp = true
+ 
+             GeometryReader { proxy in
+                 let showsDetailsPoster = detailsPosterURL != nil && proxy.size.width >= 1280
+@@ -6517,7 +6517,7 @@ struct TvDetailsContent: View {
+                                             if hasParentalGuide {
+                                                 TvDetailsParentalGuideSection(
+                                                     warnings: uiState.parentalGuide,
+-                                                    maxRowWidth: max(proxy.size.width - (TVAppHome.isActive(homeLayout) ? 0 : 112), 1180),
++                                                    maxRowWidth: max(proxy.size.width - (true ? 0 : 112), 1180),
+                                                     entryLocked: focusedDetailsSection != .parentalGuide,
+                                                     externalFocus: $parentalGuideFocus,
+                                                     onBack: handleDetailsBack,
+@@ -6586,7 +6586,7 @@ struct TvDetailsContent: View {
+                                 }
+                             }
+                             // TV App starts at the safe-area edge like Home; other layouts keep Android TV's 56 pt inset.
+-                            .padding(.leading, TVAppHome.isActive(homeLayout) ? 0 : 56)
++                            .padding(.leading, true ? 0 : 56)
+                             .padding(.bottom, 96)
+                             .frame(
+                                 width: detailsWidth(
+@@ -7616,7 +7616,7 @@ struct TvDetailsContent: View {
+ 
+     // Give series more horizontal room so the episode cards aren't cramped.
+     private func detailsWidth(_ proxy: GeometryProxy, hasEpisodes: Bool, showsPoster: Bool) -> CGFloat {
+-        if TVAppHome.isActive(homeLayout) {
++        if true {
+             return showsPoster
+                 ? min(proxy.size.width, 1_864)
+                 : (hasEpisodes ? proxy.size.width : min(proxy.size.width * 0.64, 1180))
+@@ -8167,7 +8167,7 @@ private struct TvDetailsActionRow: View {
+     @AppStorage(SettingsKey.homeLayout) private var homeLayout = "Modern"
+     @AppStorage(SettingsKey.detailsFocusedButtonTitle) private var focusedButtonTitle = DetailsActionButtonLook.focusedButtonTitleByDefault
+ 
+-    private var isTVApp: Bool { TVAppHome.isActive(homeLayout) }
++    private var isTVApp: Bool { true }
+ 
+     var body: some View {
+         // TV App skips `GlassEffectContainer` (matching the hero slideshow) so moving focus
+@@ -8367,7 +8367,7 @@ private struct TvDetailsActionRow: View {
+             // were squeezed to an icon and "A…". The row may reach past the column's edge instead.
+             .fixedSize(horizontal: true, vertical: false)
+         }
+-        .animation(focusedButtonTitle && !TVAppHome.isActive(homeLayout) ? Self.focusAnimation : nil, value: focus.wrappedValue)
++        .animation(focusedButtonTitle && !true ? Self.focusAnimation : nil, value: focus.wrappedValue)
+         .focusSection()
+         .onExitCommand {
+             onBack?()
+@@ -9150,7 +9150,7 @@ enum DetailsActionButtonLook {
+     /// TV App defaults the Details action buttons below the title/info block (matching its hero
+     /// slideshow); other layouts default them above unless the user explicitly chooses otherwise.
+     static func actionsBelowInfo(storedValue: Bool?, homeLayout: String) -> Bool {
+-        storedValue ?? TVAppHome.isActive(homeLayout)
++        storedValue ?? true
+     }
+ }
+ 
+@@ -9861,7 +9861,7 @@ private struct TvDetailsRelatedRow: View {
+     private static let cardsPerStep = 3
+ 
+     /// TV App's sizes are Home's only: this row keeps the Default sizes its step and strip assume.
+-    private var cardLayout: String { TVAppHome.isActive(homeLayout) ? "Modern" : homeLayout }
++    private var cardLayout: String { true ? "Modern" : homeLayout }
+     private var cardWidth: CGFloat { homeLayout == "Compact" ? 170 : 210 }
+     private var cardHeight: CGFloat { homeLayout == "Compact" ? 255 : 315 }
+     private var spacing: CGFloat { homeLayout == "Compact" ? 22 : 28 }
 diff --git a/tvosApp/NuvioTV/Sources/UI/Player/PlayerControls.swift b/tvosApp/NuvioTV/Sources/UI/Player/PlayerControls.swift
-index 725799fd5..bbc411a69 100644
+index 79df09903..4b6c6a0cf 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Player/PlayerControls.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Player/PlayerControls.swift
 @@ -1639,8 +1639,15 @@ struct PlayerControls: View {
@@ -358,11 +497,29 @@ index 725799fd5..bbc411a69 100644
      }
  
 diff --git a/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift b/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
-index 647732783..25b75b33e 100644
+index cb32fa42f..ff11e7582 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
-@@ -4486,6 +4486,11 @@ private struct AccountSettingsView: View {
-     @State private var showingBackgroundPicker = false
+@@ -2623,7 +2623,7 @@ struct SettingsView: View {
+     @FocusState private var focusedLeafRow: SettingsLeaf?
+     /// The back button at the top of an open page.
+     @FocusState private var pageBackFocused: Bool
+-    @AppStorage(SettingsKey.useTopNavigation) private var usesTopNavigation = false
++    private var usesTopNavigation: Bool { false }
+     @AppStorage(SettingsKey.useDesktopSettingsLayout) private var useDesktopSettingsLayout = false
+     @AppStorage(SettingsKey.essentialModeEnabled) private var essentialModeEnabled = false
+     @AppStorage(WhatsNewSettings.dismissedVersionKey, store: .standard) private var whatsNewDismissedVersion = ""
+@@ -3597,7 +3597,7 @@ private struct SettingsSearchPane: View {
+     let onOpen: (SettingsSearchEntry) -> Void
+ 
+     @AppStorage("nuvio.keyboard.detectedLayout") private var keyboardMode: TVOSKeyboardLayoutMode = .linear
+-    @AppStorage(SettingsKey.useTopNavigation) private var useTopNavigation = false
++    private var useTopNavigation: Bool { false }
+     @State private var linearKeyboardHeight: CGFloat = 220
+ 
+     private var prompt: String {
+@@ -4993,6 +4993,11 @@ private struct AccountSettingsView: View {
+     @State private var showingPhoneSetup = false
      @State private var confirmingSignOut = false
      @State private var showingRecap = false
 +    @State private var showingCopySettings = false
@@ -373,9 +530,9 @@ index 647732783..25b75b33e 100644
  
      private var accountStatusText: String {
          guard isAuthenticated else {
-@@ -4586,6 +4591,29 @@ private struct AccountSettingsView: View {
-                 .opacity(activeProfile != nil && onChangeProfileAvatar != nil ? 1 : 0.46)
+@@ -5097,6 +5102,29 @@ private struct AccountSettingsView: View {
                  .disabled(activeProfile == nil || onChangeProfileAvatar == nil)
+                 .settingsLeaf(.acc, section: "Profiles")
  
 +                SettingsActionRow(
 +                    title: "Copy Settings",
@@ -403,7 +560,52 @@ index 647732783..25b75b33e 100644
                  SettingsActionRow(
                      title: L10n.string("profile_background_title", fallback: "Profile Background"),
                      subtitle: L10n.string(
-@@ -30973,10 +31001,10 @@ private extension View {
+@@ -5679,8 +5707,8 @@ private struct AppearanceSettingsView: View {
+     @AppStorage(SettingsKey.liquidGlassCards) private var liquidGlassCards = true
+     @AppStorage(SettingsKey.showCalendarTab) private var showCalendarTab = true
+     @AppStorage(SettingsKey.showDownloadsTab) private var showDownloadsTab = true
+-    @AppStorage(SettingsKey.useTopNavigation) private var useTopNavigation = false
+-    @AppStorage(SettingsKey.useNuvioRail) private var useNuvioRail = false
++    private var useTopNavigation: Bool { false }
++    private var useNuvioRail: Bool { true }
+     @AppStorage(SettingsKey.useDesktopSettingsLayout) private var useDesktopSettingsLayout = false
+     @AppStorage(SettingsKey.doubleBackToExit) private var doubleBackToExit = false
+     // Kept on this Apple TV, outside profiles and sync (`NuvioBranding`).
+@@ -5808,13 +5836,6 @@ private struct AppearanceSettingsView: View {
+                 title: L10n.string("settings_sidebar_tabs", fallback: "Sidebar"),
+                 subtitle: L10n.string("settings_sidebar_tabs_subtitle", fallback: "Choose which sections appear in the sidebar")
+             ) {
+-                SettingsToggleRow(
+-                    title: L10n.string("settings_top_navigation", fallback: "Top Navigation Bar"),
+-                    subtitle: L10n.string("settings_top_navigation_subtitle", fallback: "Use the Apple TV top tab bar instead of the sidebar"),
+-                    isOn: $useTopNavigation,
+-                    accentColor: accentColor
+-                )
+-                .settingsLeaf(.lay, section: "Navigation Bar")
+                 SettingsToggleRow(
+                     title: L10n.string("nav_calendar", fallback: "Calendar"),
+                     subtitle: L10n.string(
+@@ -5889,19 +5910,6 @@ private struct AppearanceSettingsView: View {
+                     fallback: "The Nuvio look, the icon sidebar and the app's icon"
+                 )
+             ) {
+-                SettingsToggleRow(
+-                    title: L10n.string("settings_nuvio_rail", fallback: "Nuvio Icon Sidebar"),
+-                    subtitle: L10n.string(
+-                        "settings_nuvio_rail_subtitle",
+-                        fallback: "A slim icon rail like Nuvio on Android TV, desktop, and mobile, in place of the Apple TV sidebar. Collection pages aren't listed in it."
+-                    ),
+-                    isOn: $useNuvioRail,
+-                    accentColor: accentColor
+-                )
+-                .opacity(useTopNavigation ? 0.46 : 1)
+-                .disabled(useTopNavigation)
+-                .settingsLeaf(.app, section: "NUVIO ANDROID TV STYLING")
+-
+                 SettingsToggleRow(
+                     title: L10n.string("settings_desktop_layout", fallback: "Desktop Settings Layout"),
+                     subtitle: L10n.string(
+@@ -32487,10 +32495,10 @@ private extension View {
                  .environment(\.onGlassPanel, true)
                  .glassEffect(.regular, in: shape)
          } else {
