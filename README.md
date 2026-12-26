@@ -1,20 +1,41 @@
-# Newvio tvOS (Custom IPA)
+<p align="center"><img src="banner.svg" alt="Newvio" width="100%"></p>
 
-A custom Apple TV (tvOS) `.ipa` build heavily based on the official **Nuvio** release. It keeps the core experience intact while adding a theme overhaul, a **Copy Settings** button, and a handful of other small tweaks meant to make daily use smoother.
+<p align="center"><b>A cleaner, Apple TV inspired take on Nuvio for tvOS.</b></p>
 
-## What's Changed
-- **Heavily Based on Official Nuvio:** Preserves the core layout, playback flow, and features of the upstream release.
-- **Theme Overhaul:** Visual refresh and styling polish tailored for tvOS.
-- **Copy Settings Button:** Quickly copy your configuration without having to manually re-enter everything with the Siri Remote.
-- **Quality-of-Life Tweaks:** Minor adjustments and small improvements aimed at making setup and navigation faster.
+Newvio is my personal build of [NuvioTVOS](https://github.com/bobsupra/NuvioTVOS). It applies one patch to the newest release, so accounts and syncing work the way the original handles them.
 
-## Installation
-1. Download the `.ipa` from **Releases**.
-2. Sign and sideload it to your Apple TV using your preferred tvOS signing/sideloading workflow (e.g., Xcode, Apple Configurator, or a compatible sideloader).
+## What’s different
 
-> **Note:** Sideloaded builds require a valid Apple signing identity/provisioning profile for your device and tvOS version.
+**Look**
+- Newvio name, sliced N icons in every icon color, and a full screen startup glow
+- Home background colored by the title you’re focused on
+- Cleaner title info and Apple TV style catalog cards with title logos
+- Side menu that hides until you need it
+- Apple TV style details page with a smaller poster
+- Accent color gradient on Library and Search
 
-## Scope & Disclaimer
-- This is an unofficial custom build heavily derived from the official Nuvio and Orivio version 0.12 `.ipa`—not an official release from Nuvio maintainers.
-- Nuvio acts as a client interface for user-configured sources and does not host, bundle, or distribute media content.
-- All credit for the core app goes to the original Nuvio developers. Check the upstream repository's `LICENSE` for terms regarding redistribution and modifications.
+**Profiles** (Settings, then Account)
+- **Copy Settings:** preferences only, no keys or sign ins
+- **Copy API Keys:** keys only, including Gemini
+- **Remove Keys and Accounts:** clears keys and tracking sign ins, keeps Gemini
+
+## Build it
+
+1. Open the **Actions** tab and choose **Build Newvio IPA**.
+2. Click **Run workflow**.
+3. When it finishes, download **Newvio** from the Artifacts section and unzip it.
+4. Sign and install `Newvio.ipa` with your signing service.
+
+The workflow also runs every Monday and picks up the newest NuvioTVOS release. If an update clashes with the patch, the build fails and the patch needs updating.
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `.github/workflows/build-nuvio.yml` | Builds the IPA |
+| `nuvio-clean-copy-settings.patch` | All Newvio changes |
+| `banner.svg` | README banner |
+
+## Credits
+
+Built on [NuvioTVOS](https://github.com/bobsupra/NuvioTVOS) by bobsupra and the Nuvio project. Their license applies to their code. This is an unofficial personal build and isn’t affiliated with Nuvio or Apple.
