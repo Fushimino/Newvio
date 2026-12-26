@@ -19,7 +19,19 @@ Newvio is my personal build of [NuvioTVOS](https://github.com/bobsupra/NuvioTVOS
 - **Copy API Keys:** keys only, including Gemini
 - **Remove Keys and Accounts:** clears keys and tracking sign ins, keeps Gemini
 
-## Build it
+## Get it
+
+You can download a ready made build or make your own.
+
+### Option 1: Download a release
+
+1. Go to the [latest release](../../releases/latest).
+2. Download `Newvio.ipa` under **Assets**.
+3. Sign and install it with your signing service.
+
+### Option 2: Build it yourself
+
+Fork this repo first, then in your fork:
 
 1. Open the **Actions** tab and choose **Build Newvio IPA**.
 2. Click **Run workflow**.
