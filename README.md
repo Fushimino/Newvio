@@ -19,6 +19,25 @@ Newvio is my personal build of [NuvioTVOS](https://github.com/bobsupra/NuvioTVOS
 - **Copy API Keys:** keys only, including Gemini
 - **Remove Keys and Accounts:** clears keys and tracking sign ins, keeps Gemini
 
+## Screenshots
+
+<img src="Newvio%20Splash.png" alt="Newvio startup screen" width="100%">
+
+<table>
+<tr>
+<td width="50%"><img src="Newvio%20Screenshot1.png" alt="Newvio screenshot 1" width="100%"></td>
+<td width="50%"><img src="Newvio%20Screenshot2.png" alt="Newvio screenshot 2" width="100%"></td>
+</tr>
+<tr>
+<td width="50%"><img src="Newvio%20Screenshot3.png" alt="Newvio screenshot 3" width="100%"></td>
+<td width="50%"><img src="Newvio%20Screenshot4.png" alt="Newvio screenshot 4" width="100%"></td>
+</tr>
+<tr>
+<td width="50%"><img src="Newvio%20Screenshot5.png" alt="Newvio screenshot 5" width="100%"></td>
+<td width="50%"><img src="Newvio%20Screenshot6.png" alt="Newvio screenshot 6" width="100%"></td>
+</tr>
+</table>
+
 ## Get it
 
 You can download a ready made build or make your own.
@@ -47,6 +66,8 @@ The workflow also runs every Monday and picks up the newest NuvioTVOS release. I
 | `.github/workflows/build-nuvio.yml` | Builds the IPA |
 | `nuvio-clean-copy-settings.patch` | All Newvio changes |
 | `banner.svg` | README banner |
+| `Newvio *.png` | README screenshots |
+| `LICENSE.txt` | License file |
 
 ## Credits
 
