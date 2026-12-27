@@ -1,8 +1,15 @@
 name: Build Newvio IPA
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Newvio version to release, like 1.1.0 (blank = build only)"
+        required: false
   schedule:
     - cron: "0 12 * * 1"
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -33,6 +40,15 @@ jobs:
         working-directory: app
         run: git apply --3way ../mine/nuvio-clean-copy-settings.patch
 
+      - name: Set the Newvio version
+        if: ${{ inputs.version != '' }}
+        working-directory: app
+        env:
+          V: ${{ inputs.version }}
+        run: |
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Use three numbers, like 1.1.0"; exit 1; }
+          /usr/libexec/PlistBuddy -c "Set :NewvioVersion $V" tvosApp/NuvioTV/Info.plist
+
       - name: Install Tuist
         run: brew install tuist
 
@@ -48,3 +64,10 @@ jobs:
         with:
           name: Newvio
           path: app/build-ipa/Newvio.ipa
+
+      - name: Publish the release
+        if: ${{ inputs.version != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ inputs.version }}
+        run: gh release create "v$V" app/build-ipa/Newvio.ipa --repo "$GITHUB_REPOSITORY" --title "Newvio $V" --generate-notes
