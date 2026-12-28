@@ -80066,14 +80066,11 @@ diff --git a/tvosApp/NuvioTV/Sources/UI/Branding/ProfileLoadingSplash.swift b/tv
 index 11cc8371c..f62bb0aa1 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Branding/ProfileLoadingSplash.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Branding/ProfileLoadingSplash.swift
-@@ -36,20 +36,21 @@ struct ProfileLoadingSplash: View {
+@@ -36,20 +36,19 @@ struct ProfileLoadingSplash: View {
          ZStack {
              Color.black
  
--            if let url = backgroundURL {
-+            if let preset = NewvioPreset(id: profile?.profileBackgroundId, customURL: profile?.profileBackgroundUrl) {
-+                preset
-+            } else if let url = backgroundURL {
+             if let url = backgroundURL {
                  backgroundImage(url)
              } else {
 -                gradientBackground
