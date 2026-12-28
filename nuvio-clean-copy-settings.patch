@@ -79506,18 +79506,9 @@ index 069e8c41a..820fe68c5 100644
          if Thread.isMainThread {
              NotificationCenter.default.post(name: settingsChangedNotification, object: nil)
 diff --git a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
-index ff6906682..75162ca98 100644
+index ff6906682..5fe4b5285 100644
 --- a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
 +++ b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
-@@ -3207,7 +3207,7 @@ struct ContentView: View {
-         resumePositionMode: ContinueWatchingResumePositionMode = .currentItem
-     ) {
-         let episode = Self.manualPlaybackEpisode(for: item)
--        let targetId = item.meta.id.lowercased().hasPrefix("cloud:") ? item.meta.streamId : item.meta.id
-+        let targetId = item.meta.id.lowercased().hasPrefix("cloud:") ? item.meta.streamId : id
-         let resumePosition = selectedResumePosition(for: item, mode: resumePositionMode)
-         withAnimation(.easeInOut(duration: 0.28)) {
-             continueWatchingMenuItem = nil
 @@ -6808,8 +6808,8 @@ private struct TVMainTabSettingsObserver: View {
      @AppStorage(SettingsKey.showCalendarTab) private var showCalendarTab = true
      @AppStorage(SettingsKey.showDownloadsTab) private var showDownloadsTab = true
