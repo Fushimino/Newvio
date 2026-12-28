@@ -79414,10 +79414,10 @@ index 057ada410..ccf9a2158 100644
 +    }
 +}
 diff --git a/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift b/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift
-index 069e8c41a..454dfefce 100644
+index 069e8c41a..3b7dfa985 100644
 --- a/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift
 +++ b/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift
-@@ -14320,6 +14320,112 @@ enum ProfileSettings {
+@@ -14320,6 +14320,119 @@ enum ProfileSettings {
  
      private static var profileLocalTraktKeys: Set<String> { profileLocalIntegrationKeys }
  
@@ -79435,6 +79435,7 @@ index 069e8c41a..454dfefce 100644
 +                  !SettingsKey.deviceLocal.contains(key),
 +                  !SettingsKey.syncedViaAddonRPC.contains(key),
 +                  key != SettingsKey.theme,
++                  !["color", "amoled", "theme"].contains(where: key.lowercased().contains),
 +                  key != SettingsKey.traktWatchProgressSource,
 +                  key != SettingsKey.watchProgressSourceChosenByUser,
 +                  !["apikey", "token", "secret", "password"].contains(where: key.lowercased().contains) else { continue }
@@ -79448,6 +79449,12 @@ index 069e8c41a..454dfefce 100644
 +    }
 +
 +    static func applyDefaultLookOnce() {
++        // AMOLED black hides the background color, so switch it off one time.
++        if activeProfileID != nil, !current.bool(forKey: "nuvio.tv.newvioColors.v1") {
++            current.set(false, forKey: SettingsKey.amoled)
++            current.set(true, forKey: "nuvio.tv.newvioColors.v1")
++            notifySettingsChanged()
++        }
 +        // Separate marker, so later choices for the older defaults are not reset.
 +        let extras = "nuvio.tv.newvioExtras.v1"
 +        if activeProfileID != nil, !current.bool(forKey: extras) {
@@ -79464,7 +79471,7 @@ index 069e8c41a..454dfefce 100644
 +
 +    /// Turns on the built in options that make up the clean layout.
 +    static func applyCleanLook() {
-+        for key in [SettingsKey.amoled, SettingsKey.heroEnabled, SettingsKey.landscapePosters, SettingsKey.continueWatchingLandscape,
++        for key in [SettingsKey.heroEnabled, SettingsKey.landscapePosters, SettingsKey.continueWatchingLandscape,
 +                    SettingsKey.continueWatchingVisible] {
 +            current.set(true, forKey: key)
 +        }
@@ -79531,7 +79538,7 @@ index 069e8c41a..454dfefce 100644
          if Thread.isMainThread {
              NotificationCenter.default.post(name: settingsChangedNotification, object: nil)
 diff --git a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
-index ff6906682..333d96d00 100644
+index ff6906682..65a5502d9 100644
 --- a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
 +++ b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
 @@ -6808,8 +6808,8 @@ private struct TVMainTabSettingsObserver: View {
@@ -79620,12 +79627,45 @@ index ff6906682..333d96d00 100644
      @AppStorage(SettingsKey.gridRows) private var storedGridRows = TVHomeGridLayout.defaultRows
      @AppStorage(SettingsKey.gridItemsPerRow) private var storedGridItemsPerRow = TVHomeGridLayout.defaultItemsPerRow
      private var gridRows: Int { TVHomeLayout.effectiveGridRows(storedGridRows, layout: homeLayout) }
-@@ -9819,6 +9837,30 @@ struct TVHomeView: View {
+@@ -9458,6 +9476,7 @@ struct TVHomeView: View {
+     @State private var observedHomeSettings: TVHomeSettingsSnapshot?
+     @State private var homeSettingsReadThrough = TVHomeSettingsReadThrough()
+     @AppStorage(SettingsKey.ambientMode) private var ambientModeEnabled = false
++    @AppStorage("nuvio.tv.settings.layout.newvioSpotlight") private var newvioSpotlight = false
+     @State private var ambientSlides: [AmbientModeOverlay.Slide] = []
+     @Environment(\.scenePhase) private var scenePhase
+     @Environment(\.cardAppearance) private var cardAppearance
+@@ -9806,6 +9825,21 @@ struct TVHomeView: View {
+                 Color.nuvioBackground(amoled: amoled, body: bodyColor)
+                     .ignoresSafeArea()
+             } else {
++                if newvioSpotlight {
++                    GeometryReader { geo in
++                        ZStack(alignment: .topTrailing) {
++                            SettingsBackground.color(for: bodyColor)
++                            AsyncImage(url: URL(string: homeBackdropURL ?? "")) { phase in
++                                if let image = phase.image { image.resizable().scaledToFill() } else { Color.white.opacity(0.06) }
++                            }
++                            .frame(width: geo.size.width * 0.44, height: geo.size.height * 0.42)
++                            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
++                            .padding(.top, 70)
++                            .padding(.trailing, 70)
++                        }
++                    }
++                    .ignoresSafeArea()
++                } else {
+                 HomeHeroBackdropView(
+                     url: showsLoading
+                         ? collectionLoadingBackdropURL
+@@ -9817,6 +9851,31 @@ struct TVHomeView: View {
+                     bodyColor: bodyColor
+                 )
                  .equatable()
-             }
- 
++                }
++            }
++
 +            // Color wash made from the focused title's own artwork.
-+            if let wash = (homeBackdropURL ?? "").isEmpty ? nil : URL(string: homeBackdropURL ?? "") {
++            if let wash = newvioSpotlight || (homeBackdropURL ?? "").isEmpty ? nil : URL(string: homeBackdropURL ?? "") {
 +                GeometryReader { proxy in
 +                    AsyncImage(url: wash, transaction: Transaction(animation: .easeInOut(duration: 0.6))) { phase in
 +                        if let image = phase.image {
@@ -79646,12 +79686,10 @@ index ff6906682..333d96d00 100644
 +                }
 +                .ignoresSafeArea()
 +                .allowsHitTesting(false)
-+            }
-+
+             }
+ 
              // 3. Scrollable catalog rows overlay, with pinned Hero at the top
-             VStack(alignment: .leading, spacing: 0) {
-                 if showsLoading {
-@@ -20872,29 +20914,26 @@ struct TVHeroView: View {
+@@ -20872,29 +20931,26 @@ struct TVHeroView: View {
          // An AniList title's name under its logo: the logo shrinks and the description gives
          // up a line, so the name never has to be cut short in the hero's fixed height.
          let nameBelow = meta.logoUrl == nil ? nil : AniListMetaBuilder.nameUnderLogo(meta)
@@ -79687,7 +79725,7 @@ index ff6906682..333d96d00 100644
                          .foregroundColor(.white.opacity(0.48))
                          .italic()
                          .lineSpacing(3)
-@@ -20903,7 +20942,9 @@ struct TVHeroView: View {
+@@ -20903,7 +20959,9 @@ struct TVHeroView: View {
                          .padding(.top, 4)
                  } else {
                      Text(description.wrappedEveryNWords(9))
@@ -79698,7 +79736,7 @@ index ff6906682..333d96d00 100644
                          .foregroundColor(.white)
                          .lineSpacing(3)
                          .lineLimit(nameBelow == nil ? 4 : 3)
-@@ -22715,10 +22756,10 @@ struct TVHeroMetaLine: View {
+@@ -22715,10 +22773,10 @@ struct TVHeroMetaLine: View {
              episodeLine ?? meta.localizedTypeLabel,
              meta.genres?.first,
              episodeLine == nil ? formattedRuntime : nil,
@@ -79711,7 +79749,7 @@ index ff6906682..333d96d00 100644
          let isEpisodeMode = episodeRatingsIdentifier != nil
          let episodeId = episodeRatingsIdentifier
          // Include the active profile and rating settings: catalog enrichment can add IDs, and
-@@ -22737,7 +22778,7 @@ struct TVHeroMetaLine: View {
+@@ -22737,7 +22795,7 @@ struct TVHeroMetaLine: View {
              return AddonRatingsService.cachedHeroRatings(for: meta)
          }()
          let cachedTitleFallback = homeHeroRatingsEnabled ? AddonRatingsService.cachedHeroRatings(for: meta) : nil
@@ -79720,7 +79758,7 @@ index ff6906682..333d96d00 100644
              guard homeHeroRatingsEnabled else { return [] }
              if isEpisodeMode {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroEpisodeDisplayRatings(
-@@ -22750,6 +22791,7 @@ struct TVHeroMetaLine: View {
+@@ -22750,6 +22808,7 @@ struct TVHeroMetaLine: View {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroDisplayRatings(for: meta, fetched: fetched ?? cached))
              }
          }()
@@ -79728,15 +79766,6 @@ index ff6906682..333d96d00 100644
          let ratingsPending = homeHeroRatingsEnabled && fetched == nil && cached == nil
          let primaryValues = values
          let showSecondLine = badge != nil || !ratingBadges.isEmpty || ratingsPending
-@@ -22930,7 +22972,7 @@ extension Color {
-     /// App body background. AMOLED forces pure black; otherwise the selected
-     /// background tint (Settings → Appearance → App Background) is used.
-     static func nuvioBackground(amoled: Bool, body: String = SettingsBackground.charcoal.rawValue) -> Color {
--        amoled ? .black : SettingsBackground.color(for: body)
-+        .black
-     }
- 
-     /// Builds a color from a `#RRGGBB` (or `RRGGBB`) hex string. Falls back to
 diff --git a/tvosApp/NuvioTV/Sources/UI/Auth/LoginView.swift b/tvosApp/NuvioTV/Sources/UI/Auth/LoginView.swift
 index 4e8fb89d2..f3ae3dd84 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Auth/LoginView.swift
@@ -79868,11 +79897,17 @@ index 83aabb300..8146144df 100644
 +    }
 +}
 diff --git a/tvosApp/NuvioTV/Sources/UI/Branding/ProfileLoadingSplash.swift b/tvosApp/NuvioTV/Sources/UI/Branding/ProfileLoadingSplash.swift
-index 11cc8371c..f826ee2bc 100644
+index 11cc8371c..f62bb0aa1 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Branding/ProfileLoadingSplash.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Branding/ProfileLoadingSplash.swift
-@@ -39,17 +39,16 @@ struct ProfileLoadingSplash: View {
-             if let url = backgroundURL {
+@@ -36,20 +36,21 @@ struct ProfileLoadingSplash: View {
+         ZStack {
+             Color.black
+ 
+-            if let url = backgroundURL {
++            if let preset = NewvioPreset(id: profile?.profileBackgroundId, customURL: profile?.profileBackgroundUrl) {
++                preset
++            } else if let url = backgroundURL {
                  backgroundImage(url)
              } else {
 -                gradientBackground
@@ -79910,7 +79945,7 @@ index 8e5d7d5e8..dccd619c7 100644
                  with: .modifier(
                      active: LeavingScreenModifier(isLeaving: true),
 diff --git a/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift b/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
-index 64b11a461..bf3ad00d1 100644
+index 64b11a461..80931ffd0 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
 @@ -104,7 +104,7 @@ enum AppPanelStyle {
@@ -80020,15 +80055,15 @@ index 64b11a461..bf3ad00d1 100644
      }
  
 +    /// The public artwork for a title's IMDb id, used unless add-on posters are turned on.
-+    private func standardArtwork(_ kind: String) -> String? {
-+        guard !useAddonPosters,
++    private static func standardArtwork(_ kind: String, for meta: NuvioMeta) -> String? {
++        guard !ProfileSettings.current.bool(forKey: "nuvio.tv.settings.layout.addonPosters"),
 +              let imdb = meta.id.split(separator: ":").first(where: { $0.hasPrefix("tt") }) else { return nil }
 +        return "https://images.metahub.space/\(kind)/medium/\(imdb)/img"
 +    }
 +
      private var originalLandscapeArtworkURL: String? {
 -        Self.resolvedLandscapeArtworkURL(
-+        standardArtwork("background") ?? Self.resolvedLandscapeArtworkURL(
++        Self.standardArtwork("background", for: meta) ?? Self.resolvedLandscapeArtworkURL(
              meta: meta,
              isEffectivelyAlwaysLandscape: isEffectivelyAlwaysLandscape,
              continueEpisodeText: continueEpisodeText,
@@ -80037,7 +80072,7 @@ index 64b11a461..bf3ad00d1 100644
                  enabledScreens: customPosterEnabledScreens,
                  shape: "square"
 -            ) ?? meta.posterUrl
-+            ) ?? standardArtwork("poster") ?? meta.posterUrl
++            ) ?? Self.standardArtwork("poster", for: meta) ?? meta.posterUrl
          } else {
              width = isTVApp
                  ? round(tvAppSize.width * cardSizeScale)
@@ -80046,7 +80081,7 @@ index 64b11a461..bf3ad00d1 100644
                  enabledScreens: customPosterEnabledScreens,
                  shape: "poster"
 -            ) ?? meta.posterUrl
-+            ) ?? standardArtwork("poster") ?? meta.posterUrl
++            ) ?? Self.standardArtwork("poster", for: meta) ?? meta.posterUrl
          }
  
          guard let trimmed = rawURL?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -80055,7 +80090,7 @@ index 64b11a461..bf3ad00d1 100644
  
      private var portraitArtworkFallbackURL: String? {
 -        customPortraitArtworkURL == nil ? nil : meta.posterUrl
-+        if customPortraitArtworkURL == nil, standardArtwork("poster") == nil { return nil }
++        if customPortraitArtworkURL == nil, Self.standardArtwork("poster", for: meta) == nil { return nil }
 +        return meta.posterUrl
      }
  
@@ -80065,7 +80100,7 @@ index 64b11a461..bf3ad00d1 100644
          }
 -        return customLandscapeArtworkURL == nil ? nil : originalLandscapeArtworkURL
 +        if customLandscapeArtworkURL != nil { return originalLandscapeArtworkURL }
-+        return standardArtwork("background") == nil ? nil : meta.backgroundUrl
++        return Self.standardArtwork("background", for: meta) == nil ? nil : meta.backgroundUrl
      }
  
      private var usesLoadedCustomLandscapeArtwork: Bool {
@@ -80087,7 +80122,7 @@ index 64b11a461..bf3ad00d1 100644
                      }
                  }
          } else {
-@@ -5409,3 +5440,96 @@ extension View {
+@@ -5409,3 +5440,98 @@ extension View {
          )
      }
  }
@@ -80157,13 +80192,15 @@ index 64b11a461..bf3ad00d1 100644
 +    }
 +}
 +
-+/// Left to right wash in the profile's accent color, lighter for brighter posters.
++/// Left to right wash in the chosen background color.
 +struct NewvioBackdrop: View {
++    @AppStorage(SettingsKey.bodyColor) private var bodyColor = SettingsBackground.charcoal.rawValue
 +    var body: some View {
 +        ZStack {
 +            Color.black
-+            LinearGradient(colors: [AppFocusOutline.color.opacity(0.35), .clear],
++            LinearGradient(colors: [SettingsBackground.color(for: bodyColor), .clear],
 +                           startPoint: .leading, endPoint: .trailing)
++                .brightness(0.12)
 +        }
 +        .ignoresSafeArea()
 +    }
@@ -80379,6 +80416,49 @@ index 79df09903..4b6c6a0cf 100644
          .animation(.playerControls, value: viewModel.isScrubbing)
      }
  
+diff --git a/tvosApp/NuvioTV/Sources/UI/Profile/UserProfileView.swift b/tvosApp/NuvioTV/Sources/UI/Profile/UserProfileView.swift
+index 95d10bdce..c6a0d6f9a 100644
+--- a/tvosApp/NuvioTV/Sources/UI/Profile/UserProfileView.swift
++++ b/tvosApp/NuvioTV/Sources/UI/Profile/UserProfileView.swift
+@@ -347,7 +347,9 @@ struct ProfileBackground: View {
+             )
+ 
+             // Contributor animated GIF or custom backdrop overlay
+-            if let url = effectiveURL {
++            if let preset = NewvioPreset(id: backgroundId, customURL: backgroundUrl) {
++                preset
++            } else if let url = effectiveURL {
+                 Group {
+                     if isGIF {
+                         AnimatedRemoteGIFView(
+@@ -1793,3 +1795,27 @@ private struct ProfileBackgroundGridCell<Content: View>: View {
+         .focusEffectDisabledIfAvailable()
+     }
+ }
++
++/// Built in gradients for the five profile background presets. Nothing to download.
++struct NewvioPreset: View {
++    private let colors: [Color]
++
++    init?(id: String?, customURL: String?) {
++        guard (customURL ?? "").isEmpty, let id else { return nil }
++        switch id {
++        case "open_road": colors = [Color(hex: "#FF9A56"), Color(hex: "#8A3B5C"), Color(hex: "#16121F")]
++        case "sunlit_coast": colors = [Color(hex: "#FFD27A"), Color(hex: "#2FA4B5"), Color(hex: "#0B2236")]
++        case "teal_horizon": colors = [Color(hex: "#3FE0C5"), Color(hex: "#0F6E78"), Color(hex: "#06181C")]
++        case "neon_pulse": colors = [Color(hex: "#FF2E97"), Color(hex: "#6A2CFF"), Color(hex: "#0A0620")]
++        case "midnight_nebula": colors = [Color(hex: "#6E5BD6"), Color(hex: "#1D2B64"), Color(hex: "#05060F")]
++        default: return nil
++        }
++    }
++
++    var body: some View {
++        ZStack {
++            LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
++            RadialGradient(colors: [colors[0].opacity(0.55), .clear], center: .topTrailing, startRadius: 0, endRadius: 900)
++        }
++    }
++}
 diff --git a/tvosApp/NuvioTV/Sources/UI/Search/NativeSearchView.swift b/tvosApp/NuvioTV/Sources/UI/Search/NativeSearchView.swift
 index d9452b52d..5561d4aa1 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Search/NativeSearchView.swift
@@ -80477,7 +80557,7 @@ index 89e7deeeb..6431495a3 100644
  
              Text(release.releaseURL.absoluteString)
 diff --git a/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift b/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
-index cb32fa42f..ec53f0b8c 100644
+index cb32fa42f..9109b18c8 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
 @@ -2623,7 +2623,7 @@ struct SettingsView: View {
@@ -80631,18 +80711,27 @@ index cb32fa42f..ec53f0b8c 100644
                  SettingsToggleRow(
                      title: L10n.string("settings_desktop_layout", fallback: "Desktop Settings Layout"),
                      subtitle: L10n.string(
-@@ -8455,6 +8494,7 @@ private struct LayoutDiscoverySettingsView: View {
+@@ -8455,6 +8494,8 @@ private struct LayoutDiscoverySettingsView: View {
      @AppStorage(SettingsKey.heroCatalogs) private var heroCatalogsData = Data()
      @AppStorage(SettingsKey.fullscreenHeroBackdrop) private var fullscreenHeroBackdrop = true
      @AppStorage(SettingsKey.ambientMode) private var ambientMode = false
++    @AppStorage("nuvio.tv.settings.layout.newvioSpotlight") private var newvioSpotlight = false
 +    @AppStorage("nuvio.tv.settings.layout.addonPosters") private var useAddonPosters = false
      @AppStorage(SettingsKey.homeHeroRatingsEnabled) private var homeHeroRatingsEnabled = true
      @AppStorage(SettingsKey.posterLabels) private var posterLabels = false
      @AppStorage(SettingsKey.continueWatchingLabels) private var continueWatchingLabels = CardLabelVisibility.always.rawValue
-@@ -8642,6 +8682,14 @@ private struct LayoutDiscoverySettingsView: View {
+@@ -8642,6 +8683,22 @@ private struct LayoutDiscoverySettingsView: View {
                  .disabled(!heroEnabled)
                  .settingsLeaf(.home, section: "HOME LAYOUT")
  
++                SettingsToggleRow(
++                    title: "Spotlight Home",
++                    subtitle: "Show the focused title's artwork in a framed window on your background color",
++                    isOn: $newvioSpotlight,
++                    accentColor: accentColor
++                )
++                .settingsLeaf(.home, section: "HOME LAYOUT")
++
 +                SettingsToggleRow(
 +                    title: "Add-on Posters",
 +                    subtitle: "Use the artwork your add-ons provide on Home cards instead of the standard posters",
@@ -80654,7 +80743,7 @@ index cb32fa42f..ec53f0b8c 100644
                  SettingsToggleRow(
                      title: L10n.string("layout_ambient_mode", fallback: "Ambient Mode"),
                      subtitle: L10n.string(
-@@ -20976,7 +21024,7 @@ private struct AboutSettingsView: View {
+@@ -20976,7 +21033,7 @@ private struct AboutSettingsView: View {
                          title: L10n.string("release_update_check_now", fallback: "Check Now"),
                          subtitle: atvloadlyService.isEnabled
                              ? L10n.string("release_update_check_now_atvloadly_subtitle", fallback: "Check GitHub now and install a newer version with atvloadly")
@@ -80663,7 +80752,7 @@ index cb32fa42f..ec53f0b8c 100644
                          value: releaseUpdateService.isChecking
                              ? L10n.string("atvloadly_status_checking", fallback: "Checking…")
                              : L10n.string("release_update_check_now_value", fallback: "Check"),
-@@ -20990,7 +21038,7 @@ private struct AboutSettingsView: View {
+@@ -20990,7 +21047,7 @@ private struct AboutSettingsView: View {
                  }
                  SettingsToggleRow(
                      title: L10n.string("release_update_check_toggle", fallback: "Check for Updates"),
@@ -80672,7 +80761,7 @@ index cb32fa42f..ec53f0b8c 100644
                      isOn: Binding(
                          get: { releaseUpdateService.isEnabled },
                          set: {
-@@ -32487,10 +32535,10 @@ private extension View {
+@@ -32487,10 +32544,10 @@ private extension View {
                  .environment(\.onGlassPanel, true)
                  .glassEffect(.regular, in: shape)
          } else {
