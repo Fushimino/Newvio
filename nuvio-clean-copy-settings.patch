@@ -79585,22 +79585,26 @@ index ff6906682..24d5b680e 100644
      let tabs: [TVTab]
      let selection: TVTab
      var focus: FocusState<TVTab?>.Binding
-@@ -8041,6 +8049,14 @@ private struct TVNuvioRail: View {
+@@ -8041,6 +8049,18 @@ private struct TVNuvioRail: View {
          // item, so from the top of a page it would not reach the sidebar. This
          // full-height strip is level with everything. It takes the focus and
          // passes it to the current section.
 +        .opacity(railShown ? 1 : 0.011)
++        .offset(x: railShown ? 0 : -60)
 +        .task(id: hasFocus || entryStripFocused) {
-+            guard hasFocus || entryStripFocused else { railShown = false; return }
++            guard hasFocus || entryStripFocused else {
++                withAnimation(.easeInOut(duration: 0.35)) { railShown = false }
++                return
++            }
 +            // Returning from a title or the player can touch the menu for a moment.
 +            try? await Task.sleep(nanoseconds: 220_000_000)
 +            guard !Task.isCancelled else { return }
-+            withAnimation(.easeOut(duration: 0.15)) { railShown = true }
++            withAnimation(.easeOut(duration: 0.25)) { railShown = true }
 +        }
          .disabled(isDisabled)
          .background(alignment: .leading) {
              Color.clear
-@@ -8062,7 +8078,7 @@ private struct TVNuvioRail: View {
+@@ -8062,7 +8082,7 @@ private struct TVNuvioRail: View {
          .frame(maxHeight: .infinity)
          // A solid panel with a hard edge, as on desktop: the page never shows
          // through the labels.
@@ -79609,7 +79613,7 @@ index ff6906682..24d5b680e 100644
          .animation(Self.motion, value: isExpanded)
          .animation(Self.motion, value: showsProfiles)
          .focusSection()
-@@ -8070,7 +8086,12 @@ private struct TVNuvioRail: View {
+@@ -8070,7 +8090,12 @@ private struct TVNuvioRail: View {
          // from the content, it goes to the current section instead.
          // Do NOT attach `.defaultFocus(..., priority: .userInitiated)` here: on a
          // fresh launch that steals initial focus from Home and pops the sidebar open.
@@ -79622,7 +79626,7 @@ index ff6906682..24d5b680e 100644
              guard !isInside else { return }
              // Focus is briefly nowhere while it moves between rows, so only a
              // lasting exit closes the profile list and counts as leaving.
-@@ -9325,7 +9346,7 @@ private struct TVHomeSettingsObserver: View {
+@@ -9325,7 +9350,7 @@ private struct TVHomeSettingsObserver: View {
      @AppStorage(SettingsKey.smoothFocus) private var smoothFocus = true
      @AppStorage(SettingsKey.homeLayout) private var homeLayout = "Modern"
      @AppStorage(SettingsKey.tvAppPageAppearance) private var tvAppPageAppearance = TVAppHome.PageAppearance.light.rawValue
@@ -79631,32 +79635,21 @@ index ff6906682..24d5b680e 100644
      @AppStorage(SettingsKey.gridRows) private var storedGridRows = TVHomeGridLayout.defaultRows
      @AppStorage(SettingsKey.gridItemsPerRow) private var storedGridItemsPerRow = TVHomeGridLayout.defaultItemsPerRow
      private var gridRows: Int { TVHomeLayout.effectiveGridRows(storedGridRows, layout: homeLayout) }
-@@ -9458,6 +9479,7 @@ struct TVHomeView: View {
+@@ -9458,6 +9483,8 @@ struct TVHomeView: View {
      @State private var observedHomeSettings: TVHomeSettingsSnapshot?
      @State private var homeSettingsReadThrough = TVHomeSettingsReadThrough()
      @AppStorage(SettingsKey.ambientMode) private var ambientModeEnabled = false
-+    @AppStorage("nuvio.tv.settings.layout.newvioGrid") private var newvioGrid = false
++    @AppStorage(SettingsKey.homeLayout) private var newvioLayout = "Modern"
++    private var newvioGrid: Bool { newvioLayout.localizedCaseInsensitiveContains("grid") }
      @State private var ambientSlides: [AmbientModeOverlay.Slide] = []
      @Environment(\.scenePhase) private var scenePhase
      @Environment(\.cardAppearance) private var cardAppearance
-@@ -9806,17 +9828,57 @@ struct TVHomeView: View {
+@@ -9806,17 +9833,45 @@ struct TVHomeView: View {
                  Color.nuvioBackground(amoled: amoled, body: bodyColor)
                      .ignoresSafeArea()
              } else {
-+                if focusedRowIndex > 0 {
-+                    GeometryReader { geo in
-+                        ZStack(alignment: .topTrailing) {
-+                            NewvioBackdrop()
-+                            AsyncImage(url: URL(string: homeBackdropURL ?? "")) { phase in
-+                                if let image = phase.image { image.resizable().scaledToFill() } else { Color.white.opacity(0.06) }
-+                            }
-+                            .frame(width: geo.size.width * 0.44, height: geo.size.height * 0.42)
-+                            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-+                            .padding(.top, 70)
-+                            .padding(.trailing, 70)
-+                        }
-+                    }
-+                    .ignoresSafeArea()
++                if newvioLayout == "Modern" && !showsLoading {
++                    NewvioMorphBackdrop(url: homeBackdropURL, expanded: focusedRowIndex > 0)
 +                } else {
                  HomeHeroBackdropView(
                      url: showsLoading
@@ -79698,7 +79691,7 @@ index ff6906682..24d5b680e 100644
              }
  
              // 3. Scrollable catalog rows overlay, with pinned Hero at the top
-@@ -10888,6 +10950,23 @@ struct TVHomeView: View {
+@@ -10888,6 +10943,23 @@ struct TVHomeView: View {
      }
  
      var body: some View {
@@ -79722,7 +79715,7 @@ index ff6906682..24d5b680e 100644
  #if NUVIO_SIDEBAR_WATCHDOG
          let _ = TVHomeDebugTrace.recordHomeBodyEvaluation()
          let _ = TVHomeDebugTrace.sampleViewChanges("Home") { Self._printChanges() }
-@@ -20872,29 +20951,26 @@ struct TVHeroView: View {
+@@ -20872,29 +20944,26 @@ struct TVHeroView: View {
          // An AniList title's name under its logo: the logo shrinks and the description gives
          // up a line, so the name never has to be cut short in the hero's fixed height.
          let nameBelow = meta.logoUrl == nil ? nil : AniListMetaBuilder.nameUnderLogo(meta)
@@ -79758,7 +79751,7 @@ index ff6906682..24d5b680e 100644
                          .foregroundColor(.white.opacity(0.48))
                          .italic()
                          .lineSpacing(3)
-@@ -20903,7 +20979,9 @@ struct TVHeroView: View {
+@@ -20903,7 +20972,9 @@ struct TVHeroView: View {
                          .padding(.top, 4)
                  } else {
                      Text(description.wrappedEveryNWords(9))
@@ -79769,7 +79762,7 @@ index ff6906682..24d5b680e 100644
                          .foregroundColor(.white)
                          .lineSpacing(3)
                          .lineLimit(nameBelow == nil ? 4 : 3)
-@@ -22715,10 +22793,10 @@ struct TVHeroMetaLine: View {
+@@ -22715,10 +22786,10 @@ struct TVHeroMetaLine: View {
              episodeLine ?? meta.localizedTypeLabel,
              meta.genres?.first,
              episodeLine == nil ? formattedRuntime : nil,
@@ -79782,7 +79775,7 @@ index ff6906682..24d5b680e 100644
          let isEpisodeMode = episodeRatingsIdentifier != nil
          let episodeId = episodeRatingsIdentifier
          // Include the active profile and rating settings: catalog enrichment can add IDs, and
-@@ -22737,7 +22815,7 @@ struct TVHeroMetaLine: View {
+@@ -22737,7 +22808,7 @@ struct TVHeroMetaLine: View {
              return AddonRatingsService.cachedHeroRatings(for: meta)
          }()
          let cachedTitleFallback = homeHeroRatingsEnabled ? AddonRatingsService.cachedHeroRatings(for: meta) : nil
@@ -79791,7 +79784,7 @@ index ff6906682..24d5b680e 100644
              guard homeHeroRatingsEnabled else { return [] }
              if isEpisodeMode {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroEpisodeDisplayRatings(
-@@ -22750,6 +22828,7 @@ struct TVHeroMetaLine: View {
+@@ -22750,6 +22821,7 @@ struct TVHeroMetaLine: View {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroDisplayRatings(for: meta, fetched: fetched ?? cached))
              }
          }()
@@ -79799,10 +79792,67 @@ index ff6906682..24d5b680e 100644
          let ratingsPending = homeHeroRatingsEnabled && fetched == nil && cached == nil
          let primaryValues = values
          let showSecondLine = badge != nil || !ratingBadges.isEmpty || ratingsPending
-@@ -22965,3 +23044,71 @@ extension String {
+@@ -22965,3 +23037,139 @@ extension String {
          return lines.joined(separator: "\n")
      }
  }
++
++/// Spotlight window on the first row, full screen artwork further down.
++struct NewvioMorphBackdrop: View {
++    let url: String?
++    let expanded: Bool
++
++    var body: some View {
++        GeometryReader { geo in
++            ZStack(alignment: .topTrailing) {
++                NewvioBackdrop()
++                Color.clear
++                    .frame(width: geo.size.width * (expanded ? 1 : 0.5),
++                           height: geo.size.height * (expanded ? 1 : 0.5))
++                    .overlay {
++                        AsyncImage(url: URL(string: url ?? ""), transaction: Transaction(animation: .easeInOut(duration: 0.4))) { phase in
++                            if let image = phase.image { image.resizable().scaledToFill() } else { Color.white.opacity(0.06) }
++                        }
++                    }
++                    .overlay {
++                        ZStack {
++                            LinearGradient(colors: [.black.opacity(0.85), .clear], startPoint: .leading, endPoint: .center)
++                            LinearGradient(colors: [.clear, .black.opacity(0.9)], startPoint: .center, endPoint: .bottom)
++                        }
++                        .opacity(expanded ? 1 : 0)
++                    }
++                    .clipShape(RoundedRectangle(cornerRadius: expanded ? 0 : 28, style: .continuous))
++                    .padding(.top, expanded ? 0 : 60)
++                    .padding(.trailing, expanded ? 0 : 70)
++            }
++            .frame(width: geo.size.width, height: geo.size.height, alignment: .topTrailing)
++        }
++        .ignoresSafeArea()
++        .animation(.easeInOut(duration: 0.55), value: expanded)
++    }
++}
++
++/// Press on a cut off description to open it, press again to close it.
++struct NewvioExpandable: ViewModifier {
++    @State private var expanded = false
++    @FocusState private var focused: Bool
++
++    func body(content: Content) -> some View {
++        content
++            .lineLimit(expanded ? 30 : 5)
++            .fixedSize(horizontal: false, vertical: true)
++            .overlay {
++                RoundedRectangle(cornerRadius: 18)
++                    .stroke(Color.white.opacity(focused ? 0.9 : 0), lineWidth: 3)
++                    .padding(-16)
++            }
++            .focusable()
++            .focused($focused)
++            .onTapGesture {
++                withAnimation(.easeInOut(duration: 0.35)) { expanded.toggle() }
++            }
++    }
++}
 +
 +/// Big title and artwork on top, compact posters underneath.
 +struct NewvioGridHome: View {
@@ -79810,13 +79860,18 @@ index ff6906682..24d5b680e 100644
 +    let onSelect: (NuvioMeta, String) -> Void
 +    @State private var current: NuvioMeta?
 +    @FocusState private var focused: String?
++    @AppStorage("nuvio.tv.settings.layout.newvioGridLight") private var light = false
 +
 +    private var shown: NuvioMeta? { current ?? sections.first?.items.first }
 +
 +    var body: some View {
 +        ZStack {
-+            NewvioBackdrop()
-+            NewvioWash(url: shown?.backgroundUrl).opacity(0.55).ignoresSafeArea()
++            if light {
++                Color(white: 0.94).ignoresSafeArea()
++            } else {
++                NewvioBackdrop()
++                NewvioWash(url: shown?.backgroundUrl).opacity(0.55).ignoresSafeArea()
++            }
 +            VStack(spacing: 24) {
 +                header.frame(height: 460)
 +                ScrollView(.vertical, showsIndicators: false) {
@@ -79835,14 +79890,20 @@ index ff6906682..24d5b680e 100644
 +                }
 +            }
 +        }
-+        .foregroundColor(.white)
++        .foregroundColor(light ? .black : .white)
 +    }
 +
 +    private var header: some View {
 +        HStack(alignment: .top, spacing: 50) {
 +            VStack(alignment: .leading, spacing: 18) {
 +                Text(shown?.name ?? "").font(.system(size: 64, weight: .heavy)).lineLimit(2)
-+                Text(shown?.year.map(String.init) ?? shown?.releaseInfo ?? "").font(.system(size: 26, weight: .semibold)).opacity(0.7)
++                if let meta = shown {
++                    // The metadata line draws in white, so light mode gives it a dark panel.
++                    TVHeroMetaLine(meta: meta, episodeLine: nil, continueItem: nil)
++                        .foregroundColor(.white)
++                        .padding(light ? 14 : 0)
++                        .background(Color.black.opacity(light ? 0.82 : 0), in: RoundedRectangle(cornerRadius: 14))
++                }
 +                Text(shown?.description ?? "").font(.system(size: 26, weight: .medium)).lineSpacing(5).lineLimit(6).opacity(0.85)
 +            }
 +            .frame(maxWidth: .infinity, alignment: .leading)
@@ -80340,30 +80401,49 @@ diff --git a/tvosApp/NuvioTV/Sources/UI/Details/DetailsScreen.swift b/tvosApp/Nu
 index a38a8304e..aa33413a8 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Details/DetailsScreen.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Details/DetailsScreen.swift
-@@ -5783,6 +5783,7 @@ struct TvDetailsContent: View {
+@@ -5783,6 +5783,9 @@ struct TvDetailsContent: View {
  
++    @State private var newvioTrailer = false
++
      @ViewBuilder
      private func backdropView(for meta: NuvioMeta) -> some View {
 +        GeometryReader { geo in
          TvDetailsBackdrop(
              meta: meta,
              blurRadius: backdropBlurRadius,
-@@ -5794,6 +5795,14 @@ struct TvDetailsContent: View {
+@@ -5794,6 +5797,30 @@ struct TvDetailsContent: View {
              },
-             onTrailerReadyForDisplay: handleTrailerReady
+-            onTrailerReadyForDisplay: handleTrailerReady
++            onTrailerReadyForDisplay: {
++                newvioTrailer = true
++                handleTrailerReady()
++            }
          )
-+        .frame(width: geo.size.width * 0.68, height: geo.size.height * 0.72)
++        .frame(width: geo.size.width * (newvioTrailer ? 1 : 0.68),
++               height: geo.size.height * (newvioTrailer ? 1 : 0.72))
 +        .clipped()
-+        .mask(LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .center))
-+        .mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
++        .mask {
++            ZStack {
++                LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .center)
++                Rectangle().opacity(newvioTrailer ? 0.75 : 0)
++            }
++        }
++        .mask {
++            ZStack {
++                LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom)
++                Rectangle().opacity(newvioTrailer ? 1 : 0)
++            }
++        }
 +        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
 +        .background(NewvioWash(url: meta.backgroundUrl))
++        .animation(.easeInOut(duration: 0.9), value: newvioTrailer)
++        .onChange(of: meta.id) { _, _ in newvioTrailer = false }
 +        }
 +        .ignoresSafeArea()
      }
  
      private func handleTrailerReady() {
-@@ -6417,7 +6426,7 @@ struct TvDetailsContent: View {
+@@ -6417,7 +6444,7 @@ struct TvDetailsContent: View {
              let playTarget = episodePresentation.playTarget
              let detailsPosterURL = detailsShowPoster ? posterURLString(for: meta) : nil
  
@@ -80372,7 +80452,7 @@ index a38a8304e..aa33413a8 100644
  
              GeometryReader { proxy in
                  let showsDetailsPoster = detailsPosterURL != nil && proxy.size.width >= 1280
-@@ -6484,6 +6493,7 @@ struct TvDetailsContent: View {
+@@ -6484,6 +6511,7 @@ struct TvDetailsContent: View {
  
                                      if showsDetailsPoster, let detailsPosterURL {
                                          TvDetailsPoster(urlString: detailsPosterURL, title: meta.name)
@@ -80380,7 +80460,7 @@ index a38a8304e..aa33413a8 100644
                                              .offset(y: -3)
                                      }
                                  }
-@@ -6517,7 +6527,7 @@ struct TvDetailsContent: View {
+@@ -6517,7 +6545,7 @@ struct TvDetailsContent: View {
                                              if hasParentalGuide {
                                                  TvDetailsParentalGuideSection(
                                                      warnings: uiState.parentalGuide,
@@ -80389,7 +80469,7 @@ index a38a8304e..aa33413a8 100644
                                                      entryLocked: focusedDetailsSection != .parentalGuide,
                                                      externalFocus: $parentalGuideFocus,
                                                      onBack: handleDetailsBack,
-@@ -6586,7 +6596,7 @@ struct TvDetailsContent: View {
+@@ -6586,7 +6614,7 @@ struct TvDetailsContent: View {
                                  }
                              }
                              // TV App starts at the safe-area edge like Home; other layouts keep Android TV's 56 pt inset.
@@ -80398,7 +80478,7 @@ index a38a8304e..aa33413a8 100644
                              .padding(.bottom, 96)
                              .frame(
                                  width: detailsWidth(
-@@ -7616,7 +7626,7 @@ struct TvDetailsContent: View {
+@@ -7616,7 +7644,7 @@ struct TvDetailsContent: View {
  
      // Give series more horizontal room so the episode cards aren't cramped.
      private func detailsWidth(_ proxy: GeometryProxy, hasEpisodes: Bool, showsPoster: Bool) -> CGFloat {
@@ -80407,7 +80487,7 @@ index a38a8304e..aa33413a8 100644
              return showsPoster
                  ? min(proxy.size.width, 1_864)
                  : (hasEpisodes ? proxy.size.width : min(proxy.size.width * 0.64, 1180))
-@@ -8167,7 +8177,7 @@ private struct TvDetailsActionRow: View {
+@@ -8167,7 +8195,7 @@ private struct TvDetailsActionRow: View {
      @AppStorage(SettingsKey.homeLayout) private var homeLayout = "Modern"
      @AppStorage(SettingsKey.detailsFocusedButtonTitle) private var focusedButtonTitle = DetailsActionButtonLook.focusedButtonTitleByDefault
  
@@ -80416,7 +80496,7 @@ index a38a8304e..aa33413a8 100644
  
      var body: some View {
          // TV App skips `GlassEffectContainer` (matching the hero slideshow) so moving focus
-@@ -8367,7 +8377,7 @@ private struct TvDetailsActionRow: View {
+@@ -8367,7 +8395,7 @@ private struct TvDetailsActionRow: View {
              // were squeezed to an icon and "A…". The row may reach past the column's edge instead.
              .fixedSize(horizontal: true, vertical: false)
          }
@@ -80425,7 +80505,7 @@ index a38a8304e..aa33413a8 100644
          .focusSection()
          .onExitCommand {
              onBack?()
-@@ -9150,7 +9160,7 @@ enum DetailsActionButtonLook {
+@@ -9150,7 +9178,7 @@ enum DetailsActionButtonLook {
      /// TV App defaults the Details action buttons below the title/info block (matching its hero
      /// slideshow); other layouts default them above unless the user explicitly chooses otherwise.
      static func actionsBelowInfo(storedValue: Bool?, homeLayout: String) -> Bool {
@@ -80434,16 +80514,17 @@ index a38a8304e..aa33413a8 100644
      }
  }
  
-@@ -9251,6 +9261,8 @@ private struct TvDetailsSummary: View {
+@@ -9251,6 +9279,8 @@ private struct TvDetailsSummary: View {
                      .foregroundColor(isTVApp ? .white.opacity(0.75) : .white)
                      .lineSpacing(isTVApp ? 2 : 8)
-                     .lineLimit(5)
+-                    .lineLimit(5)
++                    .modifier(NewvioExpandable())
 +                    .padding(16)
 +                    .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 18))
                      .frame(maxWidth: isTVApp ? 720 : 960, alignment: .leading)
                      .padding(.bottom, isTVApp ? 16 : 24)
              }
-@@ -9861,7 +9873,7 @@ private struct TvDetailsRelatedRow: View {
+@@ -9861,7 +9891,7 @@ private struct TvDetailsRelatedRow: View {
      private static let cardsPerStep = 3
  
      /// TV App's sizes are Home's only: this row keeps the Default sizes its step and strip assume.
@@ -80531,49 +80612,6 @@ index 79df09903..4b6c6a0cf 100644
          .animation(.playerControls, value: viewModel.isScrubbing)
      }
  
-diff --git a/tvosApp/NuvioTV/Sources/UI/Profile/UserProfileView.swift b/tvosApp/NuvioTV/Sources/UI/Profile/UserProfileView.swift
-index 95d10bdce..c6a0d6f9a 100644
---- a/tvosApp/NuvioTV/Sources/UI/Profile/UserProfileView.swift
-+++ b/tvosApp/NuvioTV/Sources/UI/Profile/UserProfileView.swift
-@@ -347,7 +347,9 @@ struct ProfileBackground: View {
-             )
- 
-             // Contributor animated GIF or custom backdrop overlay
--            if let url = effectiveURL {
-+            if let preset = NewvioPreset(id: backgroundId, customURL: backgroundUrl) {
-+                preset
-+            } else if let url = effectiveURL {
-                 Group {
-                     if isGIF {
-                         AnimatedRemoteGIFView(
-@@ -1793,3 +1795,27 @@ private struct ProfileBackgroundGridCell<Content: View>: View {
-         .focusEffectDisabledIfAvailable()
-     }
- }
-+
-+/// Built in gradients for the five profile background presets. Nothing to download.
-+struct NewvioPreset: View {
-+    private let colors: [Color]
-+
-+    init?(id: String?, customURL: String?) {
-+        guard (customURL ?? "").isEmpty, let id else { return nil }
-+        switch id {
-+        case "open_road": colors = [Color(hex: "#FF9A56"), Color(hex: "#8A3B5C"), Color(hex: "#16121F")]
-+        case "sunlit_coast": colors = [Color(hex: "#FFD27A"), Color(hex: "#2FA4B5"), Color(hex: "#0B2236")]
-+        case "teal_horizon": colors = [Color(hex: "#3FE0C5"), Color(hex: "#0F6E78"), Color(hex: "#06181C")]
-+        case "neon_pulse": colors = [Color(hex: "#FF2E97"), Color(hex: "#6A2CFF"), Color(hex: "#0A0620")]
-+        case "midnight_nebula": colors = [Color(hex: "#6E5BD6"), Color(hex: "#1D2B64"), Color(hex: "#05060F")]
-+        default: return nil
-+        }
-+    }
-+
-+    var body: some View {
-+        ZStack {
-+            LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-+            RadialGradient(colors: [colors[0].opacity(0.55), .clear], center: .topTrailing, startRadius: 0, endRadius: 900)
-+        }
-+    }
-+}
 diff --git a/tvosApp/NuvioTV/Sources/UI/Search/NativeSearchView.swift b/tvosApp/NuvioTV/Sources/UI/Search/NativeSearchView.swift
 index d9452b52d..5561d4aa1 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Search/NativeSearchView.swift
@@ -80830,7 +80868,7 @@ index cb32fa42f..5bbac43fa 100644
      @AppStorage(SettingsKey.heroCatalogs) private var heroCatalogsData = Data()
      @AppStorage(SettingsKey.fullscreenHeroBackdrop) private var fullscreenHeroBackdrop = true
      @AppStorage(SettingsKey.ambientMode) private var ambientMode = false
-+    @AppStorage("nuvio.tv.settings.layout.newvioGrid") private var newvioGrid = false
++    @AppStorage("nuvio.tv.settings.layout.newvioGridLight") private var newvioGridLight = false
 +    @AppStorage("nuvio.tv.settings.layout.addonPosters") private var useAddonPosters = false
      @AppStorage(SettingsKey.homeHeroRatingsEnabled) private var homeHeroRatingsEnabled = true
      @AppStorage(SettingsKey.posterLabels) private var posterLabels = false
@@ -80840,9 +80878,9 @@ index cb32fa42f..5bbac43fa 100644
                  .settingsLeaf(.home, section: "HOME LAYOUT")
  
 +                SettingsToggleRow(
-+                    title: "Poster Grid Home",
-+                    subtitle: "Large title and artwork on top with compact posters underneath",
-+                    isOn: $newvioGrid,
++                    title: "Light Poster Grid",
++                    subtitle: "Use a light background for the Poster Grid layout",
++                    isOn: $newvioGridLight,
 +                    accentColor: accentColor
 +                )
 +                .settingsLeaf(.home, section: "HOME LAYOUT")
