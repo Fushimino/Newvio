@@ -79346,6 +79346,21 @@ index 468509670..37f22c1be 100644
  	<key>CFBundlePackageType</key>
  	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
  	<key>CFBundleShortVersionString</key>
+diff --git a/tvosApp/NuvioTV/Sources/Core/Trakt/TraktAuthService.swift b/tvosApp/NuvioTV/Sources/Core/Trakt/TraktAuthService.swift
+index 66a13f6f7..187ec69b1 100644
+--- a/tvosApp/NuvioTV/Sources/Core/Trakt/TraktAuthService.swift
++++ b/tvosApp/NuvioTV/Sources/Core/Trakt/TraktAuthService.swift
+@@ -835,7 +835,9 @@ enum TraktSettingsStore {
+ 
+     static func watchProgressSource(in defaults: UserDefaults) -> TraktWatchProgressSource {
+         let raw = defaults.string(forKey: SettingsKey.traktWatchProgressSource)
+-        return TraktWatchProgressSource(rawValue: raw ?? "") ?? TraktDefaults.watchProgressSource
++        let chosen = TraktWatchProgressSource(rawValue: raw ?? "") ?? TraktDefaults.watchProgressSource
++        if chosen == .trakt, !TraktAuthStore.isAuthenticated(in: defaults) { return .nuvioSync }
++        return chosen
+     }
+ 
+     /// True once the user has picked a source from the Settings row themselves.
 diff --git a/tvosApp/NuvioTV/Sources/Core/Updates/ReleaseUpdateService.swift b/tvosApp/NuvioTV/Sources/Core/Updates/ReleaseUpdateService.swift
 index 72ee9c2c7..70b88d80e 100644
 --- a/tvosApp/NuvioTV/Sources/Core/Updates/ReleaseUpdateService.swift
@@ -79399,10 +79414,10 @@ index 057ada410..ccf9a2158 100644
 +    }
 +}
 diff --git a/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift b/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift
-index 069e8c41a..87ccbcedf 100644
+index 069e8c41a..454dfefce 100644
 --- a/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift
 +++ b/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift
-@@ -14320,6 +14320,102 @@ enum ProfileSettings {
+@@ -14320,6 +14320,112 @@ enum ProfileSettings {
  
      private static var profileLocalTraktKeys: Set<String> { profileLocalIntegrationKeys }
  
@@ -79420,6 +79435,8 @@ index 069e8c41a..87ccbcedf 100644
 +                  !SettingsKey.deviceLocal.contains(key),
 +                  !SettingsKey.syncedViaAddonRPC.contains(key),
 +                  key != SettingsKey.theme,
++                  key != SettingsKey.traktWatchProgressSource,
++                  key != SettingsKey.watchProgressSourceChosenByUser,
 +                  !["apikey", "token", "secret", "password"].contains(where: key.lowercased().contains) else { continue }
 +            if let value = source[key] {
 +                current.set(value, forKey: key)
@@ -79431,6 +79448,14 @@ index 069e8c41a..87ccbcedf 100644
 +    }
 +
 +    static func applyDefaultLookOnce() {
++        // Separate marker, so later choices for the older defaults are not reset.
++        let extras = "nuvio.tv.newvioExtras.v1"
++        if activeProfileID != nil, !current.bool(forKey: extras) {
++            current.set(true, forKey: SettingsKey.useDesktopSettingsLayout)
++            current.set(false, forKey: SettingsKey.preferAddonArtworkInSearch)
++            current.set(true, forKey: extras)
++            notifySettingsChanged()
++        }
 +        let marker = "nuvio.tv.cleanLookApplied.v4"
 +        guard activeProfileID != nil, !current.bool(forKey: marker) else { return }
 +        applyCleanLook()
@@ -79506,7 +79531,7 @@ index 069e8c41a..87ccbcedf 100644
          if Thread.isMainThread {
              NotificationCenter.default.post(name: settingsChangedNotification, object: nil)
 diff --git a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
-index ff6906682..05491bbf3 100644
+index ff6906682..333d96d00 100644
 --- a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
 +++ b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
 @@ -6808,8 +6808,8 @@ private struct TVMainTabSettingsObserver: View {
@@ -79545,37 +79570,48 @@ index ff6906682..05491bbf3 100644
          .sheet(isPresented: $showingReauthSheet) {
              ReauthSheet(auth: authManager) {
                  syncManager.beginPostLoginSync()
-@@ -8041,6 +8048,7 @@ private struct TVNuvioRail: View {
+@@ -7907,6 +7914,7 @@ private struct TVMainTabView: View {
+ /// and closes to icons when focus returns to the content. In Settings it stays
+ /// closed, as on desktop, because the Settings list sits right beside it.
+ private struct TVNuvioRail: View {
++    @State private var railShown = false
+     let tabs: [TVTab]
+     let selection: TVTab
+     var focus: FocusState<TVTab?>.Binding
+@@ -8041,6 +8049,14 @@ private struct TVNuvioRail: View {
          // item, so from the top of a page it would not reach the sidebar. This
          // full-height strip is level with everything. It takes the focus and
          // passes it to the current section.
-+        .opacity(hasFocus || entryStripFocused ? 1 : 0.011)
++        .opacity(railShown ? 1 : 0.011)
++        .task(id: hasFocus || entryStripFocused) {
++            guard hasFocus || entryStripFocused else { railShown = false; return }
++            // Returning from a title or the player can touch the menu for a moment.
++            try? await Task.sleep(nanoseconds: 220_000_000)
++            guard !Task.isCancelled else { return }
++            withAnimation(.easeOut(duration: 0.15)) { railShown = true }
++        }
          .disabled(isDisabled)
          .background(alignment: .leading) {
              Color.clear
-@@ -8062,7 +8070,7 @@ private struct TVNuvioRail: View {
+@@ -8062,7 +8078,7 @@ private struct TVNuvioRail: View {
          .frame(maxHeight: .infinity)
          // A solid panel with a hard edge, as on desktop: the page never shows
          // through the labels.
 -        .background(backgroundColor)
-+        .background(Rectangle().fill(.ultraThinMaterial).opacity(hasFocus || entryStripFocused ? 1 : 0))
++        .background(Rectangle().fill(.ultraThinMaterial).opacity(railShown ? 1 : 0))
          .animation(Self.motion, value: isExpanded)
          .animation(Self.motion, value: showsProfiles)
          .focusSection()
-@@ -8071,6 +8079,12 @@ private struct TVNuvioRail: View {
+@@ -8071,6 +8087,8 @@ private struct TVNuvioRail: View {
          // Do NOT attach `.defaultFocus(..., priority: .userInitiated)` here: on a
          // fresh launch that steals initial focus from Home and pops the sidebar open.
          .onChange(of: hasFocus) { _, isInside in
 +            // Hold on to the card that was focused before the menu opened.
-+            if isInside {
-+                NewvioReturn.locked = true
-+            } else {
-+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { NewvioReturn.locked = false }
-+            }
++            NewvioReturn.shared.menuOpen = isInside
              guard !isInside else { return }
              // Focus is briefly nowhere while it moves between rows, so only a
              // lasting exit closes the profile list and counts as leaving.
-@@ -9325,7 +9339,7 @@ private struct TVHomeSettingsObserver: View {
+@@ -9325,7 +9343,7 @@ private struct TVHomeSettingsObserver: View {
      @AppStorage(SettingsKey.smoothFocus) private var smoothFocus = true
      @AppStorage(SettingsKey.homeLayout) private var homeLayout = "Modern"
      @AppStorage(SettingsKey.tvAppPageAppearance) private var tvAppPageAppearance = TVAppHome.PageAppearance.light.rawValue
@@ -79584,7 +79620,7 @@ index ff6906682..05491bbf3 100644
      @AppStorage(SettingsKey.gridRows) private var storedGridRows = TVHomeGridLayout.defaultRows
      @AppStorage(SettingsKey.gridItemsPerRow) private var storedGridItemsPerRow = TVHomeGridLayout.defaultItemsPerRow
      private var gridRows: Int { TVHomeLayout.effectiveGridRows(storedGridRows, layout: homeLayout) }
-@@ -9819,6 +9833,30 @@ struct TVHomeView: View {
+@@ -9819,6 +9837,30 @@ struct TVHomeView: View {
                  .equatable()
              }
  
@@ -79615,7 +79651,7 @@ index ff6906682..05491bbf3 100644
              // 3. Scrollable catalog rows overlay, with pinned Hero at the top
              VStack(alignment: .leading, spacing: 0) {
                  if showsLoading {
-@@ -20872,29 +20910,26 @@ struct TVHeroView: View {
+@@ -20872,29 +20914,26 @@ struct TVHeroView: View {
          // An AniList title's name under its logo: the logo shrinks and the description gives
          // up a line, so the name never has to be cut short in the hero's fixed height.
          let nameBelow = meta.logoUrl == nil ? nil : AniListMetaBuilder.nameUnderLogo(meta)
@@ -79651,7 +79687,7 @@ index ff6906682..05491bbf3 100644
                          .foregroundColor(.white.opacity(0.48))
                          .italic()
                          .lineSpacing(3)
-@@ -20903,7 +20938,9 @@ struct TVHeroView: View {
+@@ -20903,7 +20942,9 @@ struct TVHeroView: View {
                          .padding(.top, 4)
                  } else {
                      Text(description.wrappedEveryNWords(9))
@@ -79662,7 +79698,7 @@ index ff6906682..05491bbf3 100644
                          .foregroundColor(.white)
                          .lineSpacing(3)
                          .lineLimit(nameBelow == nil ? 4 : 3)
-@@ -22715,10 +22752,10 @@ struct TVHeroMetaLine: View {
+@@ -22715,10 +22756,10 @@ struct TVHeroMetaLine: View {
              episodeLine ?? meta.localizedTypeLabel,
              meta.genres?.first,
              episodeLine == nil ? formattedRuntime : nil,
@@ -79675,7 +79711,7 @@ index ff6906682..05491bbf3 100644
          let isEpisodeMode = episodeRatingsIdentifier != nil
          let episodeId = episodeRatingsIdentifier
          // Include the active profile and rating settings: catalog enrichment can add IDs, and
-@@ -22737,7 +22774,7 @@ struct TVHeroMetaLine: View {
+@@ -22737,7 +22778,7 @@ struct TVHeroMetaLine: View {
              return AddonRatingsService.cachedHeroRatings(for: meta)
          }()
          let cachedTitleFallback = homeHeroRatingsEnabled ? AddonRatingsService.cachedHeroRatings(for: meta) : nil
@@ -79684,7 +79720,7 @@ index ff6906682..05491bbf3 100644
              guard homeHeroRatingsEnabled else { return [] }
              if isEpisodeMode {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroEpisodeDisplayRatings(
-@@ -22750,6 +22787,7 @@ struct TVHeroMetaLine: View {
+@@ -22750,6 +22791,7 @@ struct TVHeroMetaLine: View {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroDisplayRatings(for: meta, fetched: fetched ?? cached))
              }
          }()
@@ -79692,7 +79728,7 @@ index ff6906682..05491bbf3 100644
          let ratingsPending = homeHeroRatingsEnabled && fetched == nil && cached == nil
          let primaryValues = values
          let showSecondLine = badge != nil || !ratingBadges.isEmpty || ratingsPending
-@@ -22930,7 +22968,7 @@ extension Color {
+@@ -22930,7 +22972,7 @@ extension Color {
      /// App body background. AMOLED forces pure black; otherwise the selected
      /// background tint (Settings → Appearance → App Background) is used.
      static func nuvioBackground(amoled: Bool, body: String = SettingsBackground.charcoal.rawValue) -> Color {
@@ -79860,8 +79896,21 @@ index 11cc8371c..f826ee2bc 100644
                  NuvioLoadingIndicator(color: SettingsAccent.color(for: theme))
                      .frame(width: 48 * Self.dp, height: 48 * Self.dp)
              }
+diff --git a/tvosApp/NuvioTV/Sources/UI/Components/LeavingScreenTransition.swift b/tvosApp/NuvioTV/Sources/UI/Components/LeavingScreenTransition.swift
+index 8e5d7d5e8..dccd619c7 100644
+--- a/tvosApp/NuvioTV/Sources/UI/Components/LeavingScreenTransition.swift
++++ b/tvosApp/NuvioTV/Sources/UI/Components/LeavingScreenTransition.swift
+@@ -27,7 +27,7 @@ extension AnyTransition {
+     /// to Home, after Home has caught up: see `ContentView.leaveDetails`).
+     static var steadyDetailsScreen: AnyTransition {
+         .asymmetric(
+-            insertion: .identity,
++            insertion: .opacity.animation(.easeInOut(duration: 0.35)),
+             removal: .opacity.combined(
+                 with: .modifier(
+                     active: LeavingScreenModifier(isLeaving: true),
 diff --git a/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift b/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
-index 64b11a461..78697ebfc 100644
+index 64b11a461..bf3ad00d1 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
 @@ -104,7 +104,7 @@ enum AppPanelStyle {
@@ -79889,17 +79938,17 @@ index 64b11a461..78697ebfc 100644
      #endif
  
 +    @State private var newvioToken = UUID()
-+    @Environment(\.nuvioRailExitCount) private var railExits
++    @AppStorage("nuvio.tv.settings.layout.addonPosters") private var useAddonPosters = false
++    @ObservedObject private var menu = NewvioReturn.shared
 +
      var body: some View {
 +        newvioCard
++            .disabled(menu.menuOpen && menu.card != nil && menu.card != newvioToken)
 +            .onChange(of: isFocused) { _, focused in
-+                if focused, !NewvioReturn.locked { NewvioReturn.card = newvioToken }
++                if focused, !menu.menuOpen { menu.card = newvioToken }
 +            }
-+            .onChange(of: railExits) { _, _ in
-+                guard NewvioReturn.card == newvioToken else { return }
-+                // Wait for tvOS to finish its own focus move, then take focus back.
-+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { isFocused = true }
++            .onDisappear {
++                if menu.card == newvioToken { menu.card = nil }
 +            }
 +    }
 +
@@ -79966,7 +80015,61 @@ index 64b11a461..78697ebfc 100644
              .foregroundColor(.white)
              .lineLimit(2)
      }
-@@ -2579,7 +2601,7 @@ struct LiquidGlassCardModifier: ViewModifier {
+@@ -1128,8 +1150,15 @@ struct PosterCard: View {
+         return originalLandscapeArtworkURL
+     }
+ 
++    /// The public artwork for a title's IMDb id, used unless add-on posters are turned on.
++    private func standardArtwork(_ kind: String) -> String? {
++        guard !useAddonPosters,
++              let imdb = meta.id.split(separator: ":").first(where: { $0.hasPrefix("tt") }) else { return nil }
++        return "https://images.metahub.space/\(kind)/medium/\(imdb)/img"
++    }
++
+     private var originalLandscapeArtworkURL: String? {
+-        Self.resolvedLandscapeArtworkURL(
++        standardArtwork("background") ?? Self.resolvedLandscapeArtworkURL(
+             meta: meta,
+             isEffectivelyAlwaysLandscape: isEffectivelyAlwaysLandscape,
+             continueEpisodeText: continueEpisodeText,
+@@ -1196,7 +1225,7 @@ struct PosterCard: View {
+                 screen: customPosterScreen,
+                 enabledScreens: customPosterEnabledScreens,
+                 shape: "square"
+-            ) ?? meta.posterUrl
++            ) ?? standardArtwork("poster") ?? meta.posterUrl
+         } else {
+             width = isTVApp
+                 ? round(tvAppSize.width * cardSizeScale)
+@@ -1207,7 +1236,7 @@ struct PosterCard: View {
+                 screen: customPosterScreen,
+                 enabledScreens: customPosterEnabledScreens,
+                 shape: "poster"
+-            ) ?? meta.posterUrl
++            ) ?? standardArtwork("poster") ?? meta.posterUrl
+         }
+ 
+         guard let trimmed = rawURL?.trimmingCharacters(in: .whitespacesAndNewlines),
+@@ -1261,14 +1290,16 @@ struct PosterCard: View {
+     }
+ 
+     private var portraitArtworkFallbackURL: String? {
+-        customPortraitArtworkURL == nil ? nil : meta.posterUrl
++        if customPortraitArtworkURL == nil, standardArtwork("poster") == nil { return nil }
++        return meta.posterUrl
+     }
+ 
+     private var landscapeArtworkFallbackURL: String? {
+         if isContinueOrUpcomingCard, continueEpisodeText != nil {
+             return meta.backdropUrl
+         }
+-        return customLandscapeArtworkURL == nil ? nil : originalLandscapeArtworkURL
++        if customLandscapeArtworkURL != nil { return originalLandscapeArtworkURL }
++        return standardArtwork("background") == nil ? nil : meta.backgroundUrl
+     }
+ 
+     private var usesLoadedCustomLandscapeArtwork: Bool {
+@@ -2579,7 +2610,7 @@ struct LiquidGlassCardModifier: ViewModifier {
                                  lineWidth: 1.5
                              )
                      } else {
@@ -79975,7 +80078,7 @@ index 64b11a461..78697ebfc 100644
                      }
                  }
          } else {
-@@ -2630,7 +2652,7 @@ struct PosterCardSurface: ViewModifier {
+@@ -2630,7 +2661,7 @@ struct PosterCardSurface: ViewModifier {
                              lineWidth: 1.5
                          )
                      } else {
@@ -79984,7 +80087,7 @@ index 64b11a461..78697ebfc 100644
                      }
                  }
          } else {
-@@ -5409,3 +5431,95 @@ extension View {
+@@ -5409,3 +5440,96 @@ extension View {
          )
      }
  }
@@ -80076,9 +80179,10 @@ index 64b11a461..78697ebfc 100644
 +}
 +
 +/// The card to return to after the side menu closes.
-+@MainActor enum NewvioReturn {
-+    static var card: UUID?
-+    static var locked = false
++@MainActor final class NewvioReturn: ObservableObject {
++    static let shared = NewvioReturn()
++    @Published var menuOpen = false
++    var card: UUID?
 +}
 diff --git a/tvosApp/NuvioTV/Sources/UI/Details/DetailsScreen.swift b/tvosApp/NuvioTV/Sources/UI/Details/DetailsScreen.swift
 index a38a8304e..aa33413a8 100644
@@ -80276,7 +80380,7 @@ index 79df09903..4b6c6a0cf 100644
      }
  
 diff --git a/tvosApp/NuvioTV/Sources/UI/Search/NativeSearchView.swift b/tvosApp/NuvioTV/Sources/UI/Search/NativeSearchView.swift
-index d9452b52d..905eb71e1 100644
+index d9452b52d..5561d4aa1 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Search/NativeSearchView.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Search/NativeSearchView.swift
 @@ -320,7 +320,7 @@ struct NativeSearchView: View {
@@ -80288,8 +80392,17 @@ index d9452b52d..905eb71e1 100644
  
              TVOSKeyboardLayoutDetector(
                  layoutMode: $detectedKeyboardMode,
+@@ -921,7 +921,7 @@ struct NativeSearchView: View {
+ 
+             if !visibleResults.isEmpty {
+                 Text(resultsCountLabel)
+-                    .font(.system(size: 22, weight: .medium))
++                    .font(.system(size: 24, weight: .bold))
+                     .foregroundColor(.white.opacity(0.5))
+             }
+         }
 diff --git a/tvosApp/NuvioTV/Sources/UI/Search/NetflixSearchView.swift b/tvosApp/NuvioTV/Sources/UI/Search/NetflixSearchView.swift
-index 500424dee..3fdce35c1 100644
+index 500424dee..3ffd26839 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Search/NetflixSearchView.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Search/NetflixSearchView.swift
 @@ -160,7 +160,7 @@ struct NetflixSearchView: View {
@@ -80301,8 +80414,17 @@ index 500424dee..3fdce35c1 100644
  
              TVOSKeyboardLayoutDetector(
                  layoutMode: $detectedKeyboardMode,
+@@ -907,7 +907,7 @@ struct NetflixSearchView: View {
+ 
+             if !visibleResults.isEmpty {
+                 Text(resultsCountLabel)
+-                    .font(.system(size: 22, weight: .medium))
++                    .font(.system(size: 24, weight: .bold))
+                     .foregroundColor(.white.opacity(0.5))
+             }
+         }
 diff --git a/tvosApp/NuvioTV/Sources/UI/Search/SearchView.swift b/tvosApp/NuvioTV/Sources/UI/Search/SearchView.swift
-index 16d8e3449..34419c09f 100644
+index 16d8e3449..77ac71d3b 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Search/SearchView.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Search/SearchView.swift
 @@ -78,7 +78,7 @@ struct SearchView: View {
@@ -80314,8 +80436,48 @@ index 16d8e3449..34419c09f 100644
  
              VStack(alignment: .leading, spacing: 24) {
                  header
+@@ -313,7 +313,7 @@ struct SearchView: View {
+ 
+                 if !visibleResults.isEmpty {
+                     Text(resultsCountLabel)
+-                        .font(.system(size: 22, weight: .medium))
++                        .font(.system(size: 24, weight: .bold))
+                         .foregroundColor(.white.opacity(0.5))
+                 }
+             }
+diff --git a/tvosApp/NuvioTV/Sources/UI/Settings/ReleaseUpdateViews.swift b/tvosApp/NuvioTV/Sources/UI/Settings/ReleaseUpdateViews.swift
+index 89e7deeeb..6431495a3 100644
+--- a/tvosApp/NuvioTV/Sources/UI/Settings/ReleaseUpdateViews.swift
++++ b/tvosApp/NuvioTV/Sources/UI/Settings/ReleaseUpdateViews.swift
+@@ -57,7 +57,7 @@ struct AppNoticeBanner: View {
+     private var title: String {
+         switch notice {
+         case .release(let release):
+-            L10n.format("release_update_available_title", fallback: "NuvioTV %@ is available", release.displayVersion)
++            "Newvio \(release.displayVersion) is available"
+         case .announcement(let announcement):
+             announcement.title
+         }
+@@ -347,7 +347,7 @@ struct ReleaseQRCodeSheet: View {
+ 
+     var body: some View {
+         VStack(spacing: 28) {
+-            Text(L10n.format("release_update_install_title", fallback: "Get NuvioTV %@", release.displayVersion))
++            Text("Get Newvio \(release.displayVersion)")
+                 .font(.system(size: 42, weight: .regular))
+                 .foregroundStyle(.white)
+ 
+@@ -399,7 +399,7 @@ struct ReleaseQRCodeSheet: View {
+                     .frame(width: 300, height: 300)
+                     .padding(16)
+                     .background(Color.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+-                    .accessibilityLabel(L10n.string("release_update_qr_accessibility", fallback: "QR code for the NuvioTV release page"))
++                    .accessibilityLabel("QR code for the Newvio release page")
+             }
+ 
+             Text(release.releaseURL.absoluteString)
 diff --git a/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift b/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
-index cb32fa42f..43cb94337 100644
+index cb32fa42f..ec53f0b8c 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
 @@ -2623,7 +2623,7 @@ struct SettingsView: View {
@@ -80469,7 +80631,48 @@ index cb32fa42f..43cb94337 100644
                  SettingsToggleRow(
                      title: L10n.string("settings_desktop_layout", fallback: "Desktop Settings Layout"),
                      subtitle: L10n.string(
-@@ -32487,10 +32526,10 @@ private extension View {
+@@ -8455,6 +8494,7 @@ private struct LayoutDiscoverySettingsView: View {
+     @AppStorage(SettingsKey.heroCatalogs) private var heroCatalogsData = Data()
+     @AppStorage(SettingsKey.fullscreenHeroBackdrop) private var fullscreenHeroBackdrop = true
+     @AppStorage(SettingsKey.ambientMode) private var ambientMode = false
++    @AppStorage("nuvio.tv.settings.layout.addonPosters") private var useAddonPosters = false
+     @AppStorage(SettingsKey.homeHeroRatingsEnabled) private var homeHeroRatingsEnabled = true
+     @AppStorage(SettingsKey.posterLabels) private var posterLabels = false
+     @AppStorage(SettingsKey.continueWatchingLabels) private var continueWatchingLabels = CardLabelVisibility.always.rawValue
+@@ -8642,6 +8682,14 @@ private struct LayoutDiscoverySettingsView: View {
+                 .disabled(!heroEnabled)
+                 .settingsLeaf(.home, section: "HOME LAYOUT")
+ 
++                SettingsToggleRow(
++                    title: "Add-on Posters",
++                    subtitle: "Use the artwork your add-ons provide on Home cards instead of the standard posters",
++                    isOn: $useAddonPosters,
++                    accentColor: accentColor
++                )
++                .settingsLeaf(.home, section: "HOME LAYOUT")
++
+                 SettingsToggleRow(
+                     title: L10n.string("layout_ambient_mode", fallback: "Ambient Mode"),
+                     subtitle: L10n.string(
+@@ -20976,7 +21024,7 @@ private struct AboutSettingsView: View {
+                         title: L10n.string("release_update_check_now", fallback: "Check Now"),
+                         subtitle: atvloadlyService.isEnabled
+                             ? L10n.string("release_update_check_now_atvloadly_subtitle", fallback: "Check GitHub now and install a newer version with atvloadly")
+-                            : L10n.string("release_update_check_now_subtitle", fallback: "Check GitHub for a newer version now"),
++                            : "Check GitHub for a newer Newvio release",
+                         value: releaseUpdateService.isChecking
+                             ? L10n.string("atvloadly_status_checking", fallback: "Checking…")
+                             : L10n.string("release_update_check_now_value", fallback: "Check"),
+@@ -20990,7 +21038,7 @@ private struct AboutSettingsView: View {
+                 }
+                 SettingsToggleRow(
+                     title: L10n.string("release_update_check_toggle", fallback: "Check for Updates"),
+-                    subtitle: L10n.string("release_update_check_toggle_subtitle", fallback: "Check GitHub for a newer NuvioTV release"),
++                    subtitle: "Check GitHub for a newer Newvio release",
+                     isOn: Binding(
+                         get: { releaseUpdateService.isEnabled },
+                         set: {
+@@ -32487,10 +32535,10 @@ private extension View {
                  .environment(\.onGlassPanel, true)
                  .glassEffect(.regular, in: shape)
          } else {
