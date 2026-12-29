@@ -3,8 +3,12 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Newvio version to release, like 1.1.0 (blank = build only)"
+        description: "Newvio version to release, like 1.1.2 (blank = build 1.1.2 without releasing)"
         required: false
+      source_only:
+        description: "Only save the source (no build)"
+        type: boolean
+        default: false
   schedule:
     - cron: "0 12 * * 1"
 
@@ -40,33 +44,48 @@ jobs:
         working-directory: app
         run: git apply --3way ../mine/nuvio-clean-copy-settings.patch
 
+      - name: Give Newvio its own app ID
+        working-directory: app
+        run: |
+          git grep -lz 'com\.pyksel\.nuviotvos' -- tvosApp scripts | xargs -0 perl -pi -e 's/com\.pyksel\.nuviotvos/com.fushimino.newvio/g'
+          grep -q 'com.fushimino.newvio' tvosApp/Project.swift || { echo "error: app ID was not changed"; exit 1; }
+
       - name: Set the Newvio version
-        if: ${{ inputs.version != '' }}
         working-directory: app
         env:
-          V: ${{ inputs.version }}
+          V: ${{ inputs.version || '1.1.2' }}
         run: |
           [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Use three numbers, like 1.1.0"; exit 1; }
           /usr/libexec/PlistBuddy -c "Set :NewvioVersion $V" tvosApp/NuvioTV/Info.plist
 
+      - name: Save the source
+        uses: actions/upload-artifact@v4
+        with:
+          name: nuvio-source
+          path: app/tvosApp/NuvioTV/Sources
+
       - name: Install Tuist
+        if: ${{ !inputs.source_only }}
         run: brew install tuist
 
       - name: Build unsigned IPA
+        if: ${{ !inputs.source_only }}
         working-directory: app
         run: bash scripts/build-ipa.sh
 
       - name: Name the file
+        if: ${{ !inputs.source_only }}
         run: mv app/build-ipa/NuvioTV-unsigned.ipa app/build-ipa/Newvio.ipa
 
       - name: Save the IPA
+        if: ${{ !inputs.source_only }}
         uses: actions/upload-artifact@v4
         with:
           name: Newvio
           path: app/build-ipa/Newvio.ipa
 
       - name: Publish the release
-        if: ${{ inputs.version != '' }}
+        if: ${{ inputs.version != '' && !inputs.source_only }}
         env:
           GH_TOKEN: ${{ github.token }}
           V: ${{ inputs.version }}
