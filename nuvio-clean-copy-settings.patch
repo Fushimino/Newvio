@@ -80249,10 +80249,10 @@ index 057ada4100b8890340810aa3b96ee56872dc82ac..ccf9a2158e629c60c54be7a58190d7b2
 +    }
 +}
 diff --git a/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift b/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift
-index 069e8c41a685e2e638296144972152d233bac97f..cea3bc19b1ad0eda30712780de4d19b58257b047 100644
+index 069e8c41a685e2e638296144972152d233bac97f..2653f2052ebe8d29d19a669ac37e2413ea0580f6 100644
 --- a/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift
 +++ b/tvosApp/NuvioTV/Sources/Models/CatalogModels.swift
-@@ -14320,6 +14320,129 @@ enum ProfileSettings {
+@@ -14320,6 +14320,128 @@ enum ProfileSettings {
  
      private static var profileLocalTraktKeys: Set<String> { profileLocalIntegrationKeys }
  
@@ -80298,15 +80298,14 @@ index 069e8c41a685e2e638296144972152d233bac97f..cea3bc19b1ad0eda30712780de4d19b5
 +            current.set(true, forKey: extras)
 +            notifySettingsChanged()
 +        }
++        // Puts profiles an earlier build moved to the Apple TV layout back on Modern.
 +        let spotlight = "nuvio.tv.newvioSpotlightDefault.v1"
-+        if activeProfileID != nil && !current.bool(forKey: spotlight) {
-+            if (current.string(forKey: SettingsKey.homeLayout) ?? "Modern") == "Modern" {
-+                current.set(TVAppHome.layout, forKey: SettingsKey.homeLayout)
-+                current.set(TVAppHome.PageAppearance.dark.rawValue, forKey: SettingsKey.tvAppPageAppearance)
-+                current.set(true, forKey: SettingsKey.heroEnabled)
++        if activeProfileID != nil && current.bool(forKey: spotlight) {
++            if current.string(forKey: SettingsKey.homeLayout) == TVAppHome.layout {
++                current.set("Modern", forKey: SettingsKey.homeLayout)
 +                notifySettingsChanged()
 +            }
-+            current.set(true, forKey: spotlight)
++            current.set(false, forKey: spotlight)
 +        }
 +        let marker = "nuvio.tv.cleanLookApplied.v4"
 +        guard activeProfileID != nil, !current.bool(forKey: marker) else { return }
@@ -80383,7 +80382,7 @@ index 069e8c41a685e2e638296144972152d233bac97f..cea3bc19b1ad0eda30712780de4d19b5
          if Thread.isMainThread {
              NotificationCenter.default.post(name: settingsChangedNotification, object: nil)
 diff --git a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
-index fdadec5e34952cd16edec5cabd20f4177db03e8d..eed734f78a8c2d56038102a451f1839379444642 100644
+index fdadec5e34952cd16edec5cabd20f4177db03e8d..a9059cadc184e574d1ae63df5a94969b06e42433 100644
 --- a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
 +++ b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
 @@ -6808,8 +6808,8 @@ private struct TVMainTabSettingsObserver: View {
@@ -80497,21 +80496,12 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..eed734f78a8c2d56038102a451f18393
      @State private var ambientSlides: [AmbientModeOverlay.Slide] = []
      @Environment(\.scenePhase) private var scenePhase
      @Environment(\.cardAppearance) private var cardAppearance
-@@ -9803,20 +9836,52 @@ struct TVHomeView: View {
-             // instead of passing `url: nil` — `CrossfadingBackdrop` keeps its last loaded image
-             // on `nil`, which bled through TV App's dark page.
-             if TVAppHome.isActive(homeLayout) && !showsLoading {
--                Color.nuvioBackground(amoled: amoled, body: bodyColor)
--                    .ignoresSafeArea()
-+                if tvAppPageIsDark {
-+                    NewvioMorphBackdrop(url: homeBackdropURL, full: false)
-+                } else {
-+                    Color.nuvioBackground(amoled: amoled, body: bodyColor)
-+                        .ignoresSafeArea()
-+                }
+@@ -9806,17 +9839,45 @@ struct TVHomeView: View {
+                 Color.nuvioBackground(amoled: amoled, body: bodyColor)
+                     .ignoresSafeArea()
              } else {
 +                if newvioLayout == "Modern" && !showsLoading {
-+                    NewvioMorphBackdrop(url: homeBackdropURL, full: focusedRowIndex == 0)
++                    NewvioMorphBackdrop(url: homeBackdropURL, full: false)
 +                } else {
                  HomeHeroBackdropView(
                      url: showsLoading
@@ -80553,13 +80543,64 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..eed734f78a8c2d56038102a451f18393
              }
  
              // 3. Scrollable catalog rows overlay, with pinned Hero at the top
-@@ -10888,6 +10953,23 @@ struct TVHomeView: View {
+@@ -10887,7 +10948,74 @@ struct TVHomeView: View {
+         }
      }
  
++    @State private var newvioAtSpotlight = true
++
++    private var newvioShowsSpotlight: Bool {
++        newvioAtSpotlight && newvioLayout == "Modern" && collectionHome == nil
++            && heroEnabled && !gridHeroItems.isEmpty
++    }
++
++    private var newvioSpotlight: some View {
++        GeometryReader { proxy in
++            VStack(spacing: 0) {
++                TVGridHeroSlideshowView(
++                    items: gridHeroItems,
++                    isPlaybackAllowed: isActive && isEnabled && !isFullScreenOverlayPresented
++                        && browsingSection == nil && !isProfileFocusPending,
++                    repository: repository,
++                    profileID: contentIdentity.profileId,
++                    catalogRevision: contentIdentity.catalogRevision,
++                    selectedIndex: $gridHeroIndex,
++                    focusRequestGeneration: gridHeroFocusRequestGeneration,
++                    shouldRequestInitialFocus: isActive,
++                    onInitialFocusRequested: {},
++                    onPlay: { meta in
++                        playTitleFromHome(id: meta.id, type: meta.type, fromGridHero: true)
++                    },
++                    backdropBleed: max(0, (UIScreen.main.bounds.width - proxy.size.width) / 2),
++                    onSelect: { meta in
++                        navigateToDetailsFromHome(id: meta.id, type: meta.type)
++                    }
++                )
++                Spacer(minLength: 0)
++            }
++        }
++        .background(Color.black.ignoresSafeArea())
++        .focusSection()
++        .onMoveCommand { direction in
++            guard direction == .down else { return }
++            withAnimation(.easeInOut(duration: 0.6)) { newvioAtSpotlight = false }
++        }
++        .transition(.opacity)
++    }
++
      var body: some View {
 +        newvioHome
-+            .opacity(newvioGrid ? 0 : 1)
-+            .disabled(newvioGrid)
++            .onMoveCommand { direction in
++                // Up from the first row returns to the spotlight.
++                guard direction == .up, newvioLayout == "Modern", focusedRowIndex == 0 else { return }
++                withAnimation(.easeInOut(duration: 0.6)) { newvioAtSpotlight = true }
++                gridHeroFocusRequestGeneration += 1
++            }
++            .opacity(newvioGrid || newvioShowsSpotlight ? 0 : 1)
++            .disabled(newvioGrid || newvioShowsSpotlight)
++            .overlay {
++                if newvioShowsSpotlight { newvioSpotlight }
++            }
 +            .overlay {
 +                if newvioGrid {
 +                    NewvioGridHome(sections: visibleSections) { meta, sectionId in
@@ -80577,7 +80618,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..eed734f78a8c2d56038102a451f18393
  #if NUVIO_SIDEBAR_WATCHDOG
          let _ = TVHomeDebugTrace.recordHomeBodyEvaluation()
          let _ = TVHomeDebugTrace.sampleViewChanges("Home") { Self._printChanges() }
-@@ -20872,29 +20954,26 @@ struct TVHeroView: View {
+@@ -20872,29 +21000,26 @@ struct TVHeroView: View {
          // An AniList title's name under its logo: the logo shrinks and the description gives
          // up a line, so the name never has to be cut short in the hero's fixed height.
          let nameBelow = meta.logoUrl == nil ? nil : AniListMetaBuilder.nameUnderLogo(meta)
@@ -80613,7 +80654,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..eed734f78a8c2d56038102a451f18393
                          .foregroundColor(.white.opacity(0.48))
                          .italic()
                          .lineSpacing(3)
-@@ -20903,7 +20982,9 @@ struct TVHeroView: View {
+@@ -20903,7 +21028,9 @@ struct TVHeroView: View {
                          .padding(.top, 4)
                  } else {
                      Text(description.wrappedEveryNWords(9))
@@ -80624,7 +80665,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..eed734f78a8c2d56038102a451f18393
                          .foregroundColor(.white)
                          .lineSpacing(3)
                          .lineLimit(nameBelow == nil ? 4 : 3)
-@@ -22715,10 +22796,10 @@ struct TVHeroMetaLine: View {
+@@ -22715,10 +22842,10 @@ struct TVHeroMetaLine: View {
              episodeLine ?? meta.localizedTypeLabel,
              meta.genres?.first,
              episodeLine == nil ? formattedRuntime : nil,
@@ -80637,7 +80678,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..eed734f78a8c2d56038102a451f18393
          let isEpisodeMode = episodeRatingsIdentifier != nil
          let episodeId = episodeRatingsIdentifier
          // Include the active profile and rating settings: catalog enrichment can add IDs, and
-@@ -22737,7 +22818,7 @@ struct TVHeroMetaLine: View {
+@@ -22737,7 +22864,7 @@ struct TVHeroMetaLine: View {
              return AddonRatingsService.cachedHeroRatings(for: meta)
          }()
          let cachedTitleFallback = homeHeroRatingsEnabled ? AddonRatingsService.cachedHeroRatings(for: meta) : nil
@@ -80646,7 +80687,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..eed734f78a8c2d56038102a451f18393
              guard homeHeroRatingsEnabled else { return [] }
              if isEpisodeMode {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroEpisodeDisplayRatings(
-@@ -22750,6 +22831,7 @@ struct TVHeroMetaLine: View {
+@@ -22750,6 +22877,7 @@ struct TVHeroMetaLine: View {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroDisplayRatings(for: meta, fetched: fetched ?? cached))
              }
          }()
@@ -80654,7 +80695,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..eed734f78a8c2d56038102a451f18393
          let ratingsPending = homeHeroRatingsEnabled && fetched == nil && cached == nil
          let primaryValues = values
          let showSecondLine = badge != nil || !ratingBadges.isEmpty || ratingsPending
-@@ -22965,3 +23047,177 @@ extension String {
+@@ -22965,3 +23093,177 @@ extension String {
          return lines.joined(separator: "\n")
      }
  }
