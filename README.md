@@ -8,11 +8,28 @@ Newvio is my personal build of [NuvioTVOS](https://github.com/bobsupra/NuvioTVOS
 
 **Look**
 - Newvio name, sliced N icons in every icon color, and a full screen startup glow
-- Home background colored by the title you’re focused on
+- Home background colored by the title you’re focused on, in a brighter shade
 - Cleaner title info and Apple TV style catalog cards with title logos
-- Side menu that hides until you need it
 - Apple TV style details page with a smaller poster
 - Accent color gradient on Library and Search
+
+**Home**
+- **Spotlight (Modern layout):** full screen artwork on the first row that fades into the top right as you scroll down
+- **Poster Grid:** large title, description, ratings and artwork up top with compact posters underneath
+- **Light Poster Grid:** an optional light background for the grid
+- **Add-on Posters:** standard posters by default, with a switch for your add-ons’ artwork
+
+**Details**
+- Press a shortened description to read more, then press again to close it
+- Trailers grow to fill the screen
+- Smoother, more reliable scrolling in “More like this”
+
+**Side menu**
+- Hides until you need it, then slides and fades away when you leave
+- Takes you back toward the card you were on
+
+**Older Apple TVs**
+- Apple TV HD and the first generation Apple TV 4K automatically use lighter effects and downsized artwork for better performance
 
 **Profiles** (Settings, then Account)
 - **Copy Settings:** preferences only, no keys or sign ins
@@ -53,8 +70,8 @@ You can download a ready made build or make your own.
 Fork this repo first, then in your fork:
 
 1. Open the **Actions** tab and choose **Build Newvio IPA**.
-2. Click **Run workflow**.
-3. When it finishes, download **Newvio** from the Artifacts section and unzip it.
+2. Click **Run workflow** and leave the version box blank.
+3. When it finishes (this can take close to an hour), download **Newvio** from the Artifacts section and unzip it.
 4. Sign and install `Newvio.ipa` with your signing service.
 
 The workflow also runs every Monday and picks up the newest NuvioTVOS release. If an update clashes with the patch, the build fails and the patch needs updating.
