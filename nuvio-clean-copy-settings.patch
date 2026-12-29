@@ -80970,67 +80970,7 @@ index cb32fa42f..5bbac43fa 100644
                  SettingsToggleRow(
                      title: L10n.string("settings_desktop_layout", fallback: "Desktop Settings Layout"),
                      subtitle: L10n.string(
-@@ -6513,6 +6552,49 @@ enum HomeLayoutOption {
-     }
- }
- 
-+/// A small picture of the Poster Grid screen, for the layout preview.
-+private struct NewvioGridPreview: View {
-+    @AppStorage("nuvio.tv.settings.layout.newvioGridLight") private var light = false
-+
-+    private var ink: Color { light ? .black : .white }
-+
-+    var body: some View {
-+        ZStack(alignment: .top) {
-+            light ? Color(white: 0.94) : Color(red: 0.07, green: 0.09, blue: 0.14)
-+            VStack(alignment: .leading, spacing: 10) {
-+                HStack(alignment: .top, spacing: 20) {
-+                    VStack(alignment: .leading, spacing: 8) {
-+                        Text("DUNE: PART TWO").font(.system(size: 26, weight: .heavy))
-+                        Text("Movie • Sci-Fi • 2024").font(.system(size: 12, weight: .semibold)).opacity(0.7)
-+                        ForEach([300, 280, 290, 200], id: \.self) { width in
-+                            Capsule().fill(ink.opacity(0.35)).frame(width: CGFloat(width), height: 6)
-+                        }
-+                    }
-+                    Spacer(minLength: 0)
-+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-+                        .fill(LinearGradient(colors: [.orange, .brown], startPoint: .topLeading, endPoint: .bottomTrailing))
-+                        .frame(width: 260, height: 146)
-+                }
-+                Text("Popular").font(.system(size: 13, weight: .bold))
-+                ForEach(0..<2, id: \.self) { row in
-+                    HStack(spacing: 10) {
-+                        ForEach(0..<8, id: \.self) { column in
-+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-+                                .fill(Color(hue: Double((row * 8 + column) % 11) / 11, saturation: 0.45, brightness: 0.6))
-+                                .frame(width: 66, height: 99)
-+                        }
-+                    }
-+                }
-+            }
-+            .padding(.horizontal, 24)
-+            .padding(.top, 16)
-+        }
-+        .foregroundColor(ink)
-+        .frame(width: 640, height: 330, alignment: .top)
-+        .clipped()
-+    }
-+}
-+
- private struct HomeLayoutLivePreview: View {
-     @Environment(\.settingsInCard) private var inCard
-     let layout: String
-@@ -6693,6 +6775,9 @@ private struct HomeLayoutLivePreview: View {
-                 .padding(.bottom, 8)
-             }
-             .frame(width: 640, height: 330)
-+            .overlay {
-+                if layout == "Grid View" { NewvioGridPreview() }
-+            }
-             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-             .overlay(
-                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-@@ -8455,6 +8540,8 @@ private struct LayoutDiscoverySettingsView: View {
+@@ -8455,6 +8494,8 @@ private struct LayoutDiscoverySettingsView: View {
      @AppStorage(SettingsKey.heroCatalogs) private var heroCatalogsData = Data()
      @AppStorage(SettingsKey.fullscreenHeroBackdrop) private var fullscreenHeroBackdrop = true
      @AppStorage(SettingsKey.ambientMode) private var ambientMode = false
@@ -81039,7 +80979,7 @@ index cb32fa42f..5bbac43fa 100644
      @AppStorage(SettingsKey.homeHeroRatingsEnabled) private var homeHeroRatingsEnabled = true
      @AppStorage(SettingsKey.posterLabels) private var posterLabels = false
      @AppStorage(SettingsKey.continueWatchingLabels) private var continueWatchingLabels = CardLabelVisibility.always.rawValue
-@@ -8642,6 +8729,24 @@ private struct LayoutDiscoverySettingsView: View {
+@@ -8642,6 +8683,24 @@ private struct LayoutDiscoverySettingsView: View {
                  .disabled(!heroEnabled)
                  .settingsLeaf(.home, section: "HOME LAYOUT")
  
@@ -81064,7 +81004,7 @@ index cb32fa42f..5bbac43fa 100644
                  SettingsToggleRow(
                      title: L10n.string("layout_ambient_mode", fallback: "Ambient Mode"),
                      subtitle: L10n.string(
-@@ -20976,7 +21081,7 @@ private struct AboutSettingsView: View {
+@@ -20976,7 +21035,7 @@ private struct AboutSettingsView: View {
                          title: L10n.string("release_update_check_now", fallback: "Check Now"),
                          subtitle: atvloadlyService.isEnabled
                              ? L10n.string("release_update_check_now_atvloadly_subtitle", fallback: "Check GitHub now and install a newer version with atvloadly")
@@ -81073,7 +81013,7 @@ index cb32fa42f..5bbac43fa 100644
                          value: releaseUpdateService.isChecking
                              ? L10n.string("atvloadly_status_checking", fallback: "Checking…")
                              : L10n.string("release_update_check_now_value", fallback: "Check"),
-@@ -20990,7 +21095,7 @@ private struct AboutSettingsView: View {
+@@ -20990,7 +21049,7 @@ private struct AboutSettingsView: View {
                  }
                  SettingsToggleRow(
                      title: L10n.string("release_update_check_toggle", fallback: "Check for Updates"),
@@ -81082,77 +81022,7 @@ index cb32fa42f..5bbac43fa 100644
                      isOn: Binding(
                          get: { releaseUpdateService.isEnabled },
                          set: {
-@@ -25298,16 +25403,22 @@ private struct SyncedAddonSettingsRow: View {
-             if let onConfigure {
-                 AddonReorderButton(systemImage: "gearshape", disabled: false, action: onConfigure)
-                     .accessibilityLabel(L10n.string("tvos_settings_addon_configure", fallback: "Configure"))
-+            } else {
-+                Color.clear.frame(width: 52, height: 52)
-             }
- 
-             if let onRename {
-                 AddonReorderButton(systemImage: "pencil", disabled: false, action: onRename)
-+            } else {
-+                Color.clear.frame(width: 52, height: 52)
-             }
- 
-             // The row itself toggles active/inactive, so a power button beside it
-             // did the same job twice. Uninstall is what the row could not offer.
-             if let onDelete {
-                 AddonReorderButton(systemImage: "trash", disabled: false, action: onDelete)
-+            } else {
-+                Color.clear.frame(width: 52, height: 52)
-             }
- 
-             if let onMove {
-@@ -25317,6 +25428,9 @@ private struct SyncedAddonSettingsRow: View {
-                 AddonReorderButton(systemImage: "chevron.down", disabled: !canMoveDown) {
-                     onMove(false)
-                 }
-+            } else {
-+                Color.clear.frame(width: 52, height: 52)
-+                Color.clear.frame(width: 52, height: 52)
-             }
-         }
-     }
-@@ -25344,7 +25458,7 @@ private struct SyncedAddonSettingsRow: View {
-                     Text(subtitle ?? addon.subtitle)
-                         .font(.system(size: 16, weight: .medium))
-                         .foregroundColor(.white.opacity(addon.isEnabled ? 0.56 : 0.36))
--                        .lineLimit(2)
-+                        .lineLimit(2, reservesSpace: true)
-                 }
- 
-                 Spacer(minLength: 20)
-@@ -31388,6 +31502,8 @@ private struct AddonSettingsRow: View {
- 
-             if let onDelete {
-                 AddonReorderButton(systemImage: "trash", disabled: false, action: onDelete)
-+            } else {
-+                Color.clear.frame(width: 52, height: 52)
-             }
- 
-             if let onMove {
-@@ -31397,6 +31513,9 @@ private struct AddonSettingsRow: View {
-                 AddonReorderButton(systemImage: "chevron.down", disabled: !canMoveDown) {
-                     onMove(false)
-                 }
-+            } else {
-+                Color.clear.frame(width: 52, height: 52)
-+                Color.clear.frame(width: 52, height: 52)
-             }
-         }
-     }
-@@ -31428,7 +31547,7 @@ private struct AddonSettingsRow: View {
-                     Text(addon.description)
-                         .font(.system(size: 16, weight: .medium))
-                         .foregroundColor(.white.opacity(addon.isInstalled ? 0.56 : 0.36))
--                        .lineLimit(2)
-+                        .lineLimit(2, reservesSpace: true)
-                 }
- 
-                 Spacer(minLength: 20)
-@@ -32487,10 +32606,10 @@ private extension View {
+@@ -32487,10 +32546,10 @@ private extension View {
                  .environment(\.onGlassPanel, true)
                  .glassEffect(.regular, in: shape)
          } else {
