@@ -79609,7 +79609,7 @@ index ff6906682..24d5b680e 100644
          // A solid panel with a hard edge, as on desktop: the page never shows
          // through the labels.
 -        .background(backgroundColor)
-+        .background(Rectangle().fill(.ultraThinMaterial).opacity(railShown ? 1 : 0))
++        .background(Rectangle().fill(AnyShapeStyle(newvioLite ? AnyShapeStyle(Color.black.opacity(0.92)) : AnyShapeStyle(Material.ultraThinMaterial))).opacity(railShown ? 1 : 0))
          .animation(Self.motion, value: isExpanded)
          .animation(Self.motion, value: showsProfiles)
          .focusSection()
@@ -79792,10 +79792,38 @@ index ff6906682..24d5b680e 100644
          let ratingsPending = homeHeroRatingsEnabled && fetched == nil && cached == nil
          let primaryValues = values
          let showSecondLine = badge != nil || !ratingBadges.isEmpty || ratingsPending
-@@ -22965,3 +23037,147 @@ extension String {
+@@ -22965,3 +23037,169 @@ extension String {
          return lines.joined(separator: "\n")
      }
  }
++
++/// Apple TV HD and the first 4K model: same look, cheaper drawing.
++let newvioLite = !AppleTVCapability.current.supportsLiquidGlass
++
++/// On older models, artwork is downsized and cached before it is drawn.
++struct NewvioImage: View {
++    let url: String?
++    let length: CGFloat
++    var empty: Color = .clear
++
++    var body: some View {
++        if let url, let link = URL(string: url) {
++            if newvioLite {
++                CachedRemoteImage(url: link, displayLength: length) { image in
++                    image.resizable().scaledToFill()
++                } placeholder: {
++                    empty
++                }
++            } else {
++                AsyncImage(url: link, transaction: Transaction(animation: .easeInOut(duration: 0.6))) { phase in
++                    if let image = phase.image { image.resizable().scaledToFill() } else { empty }
++                }
++            }
++        } else {
++            empty
++        }
++    }
++}
 +
 +/// Full screen spotlight on the first row, faded artwork in the top right further down.
 +/// The two are separate layers that crossfade, so the artwork never resizes on screen.
@@ -79804,9 +79832,7 @@ index ff6906682..24d5b680e 100644
 +    let full: Bool
 +
 +    private var art: some View {
-+        AsyncImage(url: URL(string: url ?? ""), transaction: Transaction(animation: .easeInOut(duration: 0.6))) { phase in
-+            if let image = phase.image { image.resizable().scaledToFill() } else { Color.clear }
-+        }
++        NewvioImage(url: url, length: 1920)
 +    }
 +
 +    var body: some View {
@@ -79915,9 +79941,7 @@ index ff6906682..24d5b680e 100644
 +                Text(shown?.description ?? "").font(.system(size: 26, weight: .medium)).lineSpacing(5).lineLimit(6).opacity(0.85)
 +            }
 +            .frame(maxWidth: .infinity, alignment: .leading)
-+            AsyncImage(url: URL(string: shown?.backgroundUrl ?? "")) { phase in
-+                if let image = phase.image { image.resizable().scaledToFill() } else { Color.white.opacity(0.06) }
-+            }
++            NewvioImage(url: shown?.backgroundUrl, length: 780, empty: Color.white.opacity(0.06))
 +            .frame(width: 780, height: 440)
 +            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
 +        }
@@ -79927,9 +79951,7 @@ index ff6906682..24d5b680e 100644
 +
 +    private func poster(_ meta: NuvioMeta, key: String, sectionId: String) -> some View {
 +        Button { onSelect(meta, sectionId) } label: {
-+            AsyncImage(url: URL(string: meta.posterUrl ?? "")) { phase in
-+                if let image = phase.image { image.resizable().scaledToFill() } else { Color.white.opacity(0.08) }
-+            }
++            NewvioImage(url: meta.posterUrl, length: 270, empty: Color.white.opacity(0.08))
 +            .frame(width: 180, height: 270)
 +            .clipped()
 +        }
@@ -80170,7 +80192,7 @@ index 64b11a461..bb75af316 100644
                  }
              }
 -            .shadow(color: .black.opacity(shadowOpacity), radius: shadowRadius)
-+            .shadow(color: .black.opacity(shadowOpacity), radius: shadowRadius * 2, y: 14)
++            .shadow(color: .black.opacity(newvioLite ? 0 : shadowOpacity), radius: shadowRadius * 2, y: 14)
              .modifier(TVAppFocusLift(
                  isFocused: showsFocusedAppearance,
                  isActive: tvAppPage,
@@ -80296,7 +80318,7 @@ index 64b11a461..bb75af316 100644
                      }
                  }
          } else {
-@@ -5409,3 +5443,105 @@ extension View {
+@@ -5409,3 +5443,113 @@ extension View {
          )
      }
  }
@@ -80322,7 +80344,9 @@ index 64b11a461..bb75af316 100644
 +    }
 +
 +    @ViewBuilder private var backup: some View {
-+        if let backupLogo {
++        if let backupLogo, newvioLite {
++            CachedRemoteImage(url: backupLogo, displayLength: 140) { fitted($0) } placeholder: { words }
++        } else if let backupLogo {
 +            AsyncImage(url: backupLogo) { phase in
 +                if let image = phase.image { fitted(image) } else { words }
 +            }
@@ -80333,7 +80357,9 @@ index 64b11a461..bb75af316 100644
 +
 +    var body: some View {
 +        Group {
-+            if let logo, !logo.isEmpty, let url = URL(string: logo) {
++            if let logo, !logo.isEmpty, let url = URL(string: logo), newvioLite {
++                CachedRemoteImage(url: url, displayLength: 140) { fitted($0) } placeholder: { words }
++            } else if let logo, !logo.isEmpty, let url = URL(string: logo) {
 +                AsyncImage(url: url) { phase in
 +                    if let image = phase.image { fitted(image) }
 +                    else if phase.error != nil { backup }
@@ -80343,7 +80369,7 @@ index 64b11a461..bb75af316 100644
 +            }
 +        }
 +        .foregroundColor(.white)
-+        .shadow(color: .black.opacity(0.9), radius: 6)
++        .shadow(color: newvioLite ? .clear : .black.opacity(0.9), radius: 6)
 +        .padding(.horizontal, 14)
 +        .padding(.bottom, 42)
 +        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
@@ -80354,15 +80380,19 @@ index 64b11a461..bb75af316 100644
 +struct NewvioWash: View {
 +    let url: String?
 +    var body: some View {
-+        ZStack {
-+            Color.black
-+            if let url, let link = URL(string: url) {
-+                AsyncImage(url: link) { phase in
-+                    if let image = phase.image { image.resizable().scaledToFill().blur(radius: 140, opaque: true).opacity(0.5) }
-+                }
++        GeometryReader { geo in
++            ZStack {
++                Color.black
++                NewvioImage(url: url, length: 96)
++                    .frame(width: 96, height: 54)
++                    .clipped()
++                    .blur(radius: 8, opaque: true)
++                    .scaleEffect(x: geo.size.width / 96, y: geo.size.height / 54)
++                    .opacity(0.5)
 +            }
++            .frame(width: geo.size.width, height: geo.size.height)
++            .clipped()
 +        }
-+        .clipped()
 +    }
 +}
 +
@@ -80610,7 +80640,7 @@ index 79df09903..4b6c6a0cf 100644
 -        .padding(.bottom, 54)
 +        .padding(.horizontal, 40)
 +        .padding(.vertical, 30)
-+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 36, style: .continuous))
++        .background(AnyShapeStyle(newvioLite ? AnyShapeStyle(Color.black.opacity(0.65)) : AnyShapeStyle(Material.ultraThinMaterial)), in: RoundedRectangle(cornerRadius: 36, style: .continuous))
 +        .overlay(
 +            RoundedRectangle(cornerRadius: 36, style: .continuous)
 +                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
@@ -80932,7 +80962,7 @@ index cb32fa42f..5bbac43fa 100644
 -            )
 +            self
 +                .background(Color.white.opacity(isProminent ? 0.18 : 0.05), in: shape)
-+                .background(.ultraThinMaterial, in: shape)
++                .background(AnyShapeStyle(newvioLite ? AnyShapeStyle(Color.black.opacity(0.45)) : AnyShapeStyle(Material.ultraThinMaterial)), in: shape)
 +                .overlay(shape.strokeBorder(Color.white.opacity(0.12), lineWidth: 1).allowsHitTesting(false))
          }
      }
