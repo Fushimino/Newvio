@@ -79589,31 +79589,39 @@ index ff6906682..24d5b680e 100644
          // item, so from the top of a page it would not reach the sidebar. This
          // full-height strip is level with everything. It takes the focus and
          // passes it to the current section.
-+        .opacity(railShown ? 1 : 0.011)
-+        .offset(x: railShown ? 0 : -60)
++        .opacity(railShown || newvioLite ? 1 : 0.011)
++        .offset(x: railShown || newvioLite ? 0 : -60)
 +        .task(id: hasFocus || entryStripFocused) {
 +            guard hasFocus || entryStripFocused else {
-+                withAnimation(.easeInOut(duration: 0.35)) { railShown = false }
++                withAnimation(newvioLite ? nil : .easeInOut(duration: 0.35)) { railShown = false }
 +                return
 +            }
 +            // Returning from a title or the player can touch the menu for a moment.
 +            try? await Task.sleep(nanoseconds: 220_000_000)
 +            guard !Task.isCancelled else { return }
-+            withAnimation(.easeOut(duration: 0.25)) { railShown = true }
++            withAnimation(newvioLite ? nil : .easeOut(duration: 0.25)) { railShown = true }
 +        }
          .disabled(isDisabled)
          .background(alignment: .leading) {
              Color.clear
-@@ -8062,7 +8082,7 @@ private struct TVNuvioRail: View {
+@@ -8062,7 +8082,13 @@ private struct TVNuvioRail: View {
          .frame(maxHeight: .infinity)
          // A solid panel with a hard edge, as on desktop: the page never shows
          // through the labels.
 -        .background(backgroundColor)
-+        .background(Rectangle().fill(AnyShapeStyle(newvioLite ? AnyShapeStyle(Color.black.opacity(0.92)) : AnyShapeStyle(Material.ultraThinMaterial))).opacity(railShown ? 1 : 0))
-         .animation(Self.motion, value: isExpanded)
-         .animation(Self.motion, value: showsProfiles)
++        .background {
++            if newvioLite {
++                backgroundColor
++            } else {
++                Rectangle().fill(.ultraThinMaterial).opacity(railShown ? 1 : 0)
++            }
++        }
+-        .animation(Self.motion, value: isExpanded)
+-        .animation(Self.motion, value: showsProfiles)
++        .animation(newvioLite ? nil : Self.motion, value: isExpanded)
++        .animation(newvioLite ? nil : Self.motion, value: showsProfiles)
          .focusSection()
-@@ -8070,7 +8090,12 @@ private struct TVNuvioRail: View {
+@@ -8070,7 +8096,12 @@ private struct TVNuvioRail: View {
          // from the content, it goes to the current section instead.
          // Do NOT attach `.defaultFocus(..., priority: .userInitiated)` here: on a
          // fresh launch that steals initial focus from Home and pops the sidebar open.
@@ -79626,7 +79634,7 @@ index ff6906682..24d5b680e 100644
              guard !isInside else { return }
              // Focus is briefly nowhere while it moves between rows, so only a
              // lasting exit closes the profile list and counts as leaving.
-@@ -9325,7 +9350,7 @@ private struct TVHomeSettingsObserver: View {
+@@ -9325,7 +9356,7 @@ private struct TVHomeSettingsObserver: View {
      @AppStorage(SettingsKey.smoothFocus) private var smoothFocus = true
      @AppStorage(SettingsKey.homeLayout) private var homeLayout = "Modern"
      @AppStorage(SettingsKey.tvAppPageAppearance) private var tvAppPageAppearance = TVAppHome.PageAppearance.light.rawValue
@@ -79635,7 +79643,7 @@ index ff6906682..24d5b680e 100644
      @AppStorage(SettingsKey.gridRows) private var storedGridRows = TVHomeGridLayout.defaultRows
      @AppStorage(SettingsKey.gridItemsPerRow) private var storedGridItemsPerRow = TVHomeGridLayout.defaultItemsPerRow
      private var gridRows: Int { TVHomeLayout.effectiveGridRows(storedGridRows, layout: homeLayout) }
-@@ -9458,6 +9483,8 @@ struct TVHomeView: View {
+@@ -9458,6 +9489,8 @@ struct TVHomeView: View {
      @State private var observedHomeSettings: TVHomeSettingsSnapshot?
      @State private var homeSettingsReadThrough = TVHomeSettingsReadThrough()
      @AppStorage(SettingsKey.ambientMode) private var ambientModeEnabled = false
@@ -79644,7 +79652,7 @@ index ff6906682..24d5b680e 100644
      @State private var ambientSlides: [AmbientModeOverlay.Slide] = []
      @Environment(\.scenePhase) private var scenePhase
      @Environment(\.cardAppearance) private var cardAppearance
-@@ -9806,17 +9833,45 @@ struct TVHomeView: View {
+@@ -9806,17 +9839,45 @@ struct TVHomeView: View {
                  Color.nuvioBackground(amoled: amoled, body: bodyColor)
                      .ignoresSafeArea()
              } else {
@@ -79667,7 +79675,7 @@ index ff6906682..24d5b680e 100644
 +            }
 +
 +            // Color wash made from the focused title's own artwork.
-+            if let wash = (homeBackdropURL ?? "").isEmpty ? nil : URL(string: homeBackdropURL ?? "") {
++            if !newvioLite, let wash = (homeBackdropURL ?? "").isEmpty ? nil : URL(string: homeBackdropURL ?? "") {
 +                GeometryReader { proxy in
 +                    AsyncImage(url: wash, transaction: Transaction(animation: .easeInOut(duration: 0.6))) { phase in
 +                        if let image = phase.image {
@@ -79691,7 +79699,7 @@ index ff6906682..24d5b680e 100644
              }
  
              // 3. Scrollable catalog rows overlay, with pinned Hero at the top
-@@ -10888,6 +10943,23 @@ struct TVHomeView: View {
+@@ -10888,6 +10949,23 @@ struct TVHomeView: View {
      }
  
      var body: some View {
@@ -79715,7 +79723,7 @@ index ff6906682..24d5b680e 100644
  #if NUVIO_SIDEBAR_WATCHDOG
          let _ = TVHomeDebugTrace.recordHomeBodyEvaluation()
          let _ = TVHomeDebugTrace.sampleViewChanges("Home") { Self._printChanges() }
-@@ -20872,29 +20944,26 @@ struct TVHeroView: View {
+@@ -20872,29 +20950,26 @@ struct TVHeroView: View {
          // An AniList title's name under its logo: the logo shrinks and the description gives
          // up a line, so the name never has to be cut short in the hero's fixed height.
          let nameBelow = meta.logoUrl == nil ? nil : AniListMetaBuilder.nameUnderLogo(meta)
@@ -79751,7 +79759,7 @@ index ff6906682..24d5b680e 100644
                          .foregroundColor(.white.opacity(0.48))
                          .italic()
                          .lineSpacing(3)
-@@ -20903,7 +20972,9 @@ struct TVHeroView: View {
+@@ -20903,7 +20978,9 @@ struct TVHeroView: View {
                          .padding(.top, 4)
                  } else {
                      Text(description.wrappedEveryNWords(9))
@@ -79762,7 +79770,7 @@ index ff6906682..24d5b680e 100644
                          .foregroundColor(.white)
                          .lineSpacing(3)
                          .lineLimit(nameBelow == nil ? 4 : 3)
-@@ -22715,10 +22786,10 @@ struct TVHeroMetaLine: View {
+@@ -22715,10 +22792,10 @@ struct TVHeroMetaLine: View {
              episodeLine ?? meta.localizedTypeLabel,
              meta.genres?.first,
              episodeLine == nil ? formattedRuntime : nil,
@@ -79775,7 +79783,7 @@ index ff6906682..24d5b680e 100644
          let isEpisodeMode = episodeRatingsIdentifier != nil
          let episodeId = episodeRatingsIdentifier
          // Include the active profile and rating settings: catalog enrichment can add IDs, and
-@@ -22737,7 +22808,7 @@ struct TVHeroMetaLine: View {
+@@ -22737,7 +22814,7 @@ struct TVHeroMetaLine: View {
              return AddonRatingsService.cachedHeroRatings(for: meta)
          }()
          let cachedTitleFallback = homeHeroRatingsEnabled ? AddonRatingsService.cachedHeroRatings(for: meta) : nil
@@ -79784,7 +79792,7 @@ index ff6906682..24d5b680e 100644
              guard homeHeroRatingsEnabled else { return [] }
              if isEpisodeMode {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroEpisodeDisplayRatings(
-@@ -22750,6 +22821,7 @@ struct TVHeroMetaLine: View {
+@@ -22750,6 +22827,7 @@ struct TVHeroMetaLine: View {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroDisplayRatings(for: meta, fetched: fetched ?? cached))
              }
          }()
@@ -79792,7 +79800,7 @@ index ff6906682..24d5b680e 100644
          let ratingsPending = homeHeroRatingsEnabled && fetched == nil && cached == nil
          let primaryValues = values
          let showSecondLine = badge != nil || !ratingBadges.isEmpty || ratingsPending
-@@ -22965,3 +23037,169 @@ extension String {
+@@ -22965,3 +23043,177 @@ extension String {
          return lines.joined(separator: "\n")
      }
  }
@@ -79815,7 +79823,7 @@ index ff6906682..24d5b680e 100644
 +                    empty
 +                }
 +            } else {
-+                AsyncImage(url: link, transaction: Transaction(animation: .easeInOut(duration: 0.6))) { phase in
++                AsyncImage(url: link, transaction: Transaction(animation: length == 1920 ? .easeInOut(duration: 0.6) : nil)) { phase in
 +                    if let image = phase.image { image.resizable().scaledToFill() } else { empty }
 +                }
 +            }
@@ -79831,8 +79839,10 @@ index ff6906682..24d5b680e 100644
 +    let url: String?
 +    let full: Bool
 +
++    @State private var rested: String?
++
 +    private var art: some View {
-+        NewvioImage(url: url, length: 1920)
++        NewvioImage(url: newvioLite ? rested : url, length: 1920)
 +    }
 +
 +    var body: some View {
@@ -79863,6 +79873,12 @@ index ff6906682..24d5b680e 100644
 +        }
 +        .ignoresSafeArea()
 +        .animation(.easeInOut(duration: 0.9), value: full)
++        .task(id: url) {
++            guard newvioLite else { return }
++            try? await Task.sleep(nanoseconds: 350_000_000)
++            guard !Task.isCancelled else { return }
++            rested = url
++        }
 +    }
 +}
 +
@@ -80167,7 +80183,7 @@ index 64b11a461..bb75af316 100644
  
 +    @State private var newvioToken = UUID()
 +    @AppStorage("nuvio.tv.settings.layout.addonPosters") private var useAddonPosters = false
-+    @ObservedObject private var menu = NewvioReturn.shared
++    private var menu: NewvioReturn { NewvioReturn.shared }
 +
      var body: some View {
 +        newvioCard
@@ -80175,7 +80191,7 @@ index 64b11a461..bb75af316 100644
 +            .onChange(of: isFocused) { _, focused in
 +                if focused, !menu.menuOpen { menu.card = newvioToken }
 +            }
-+            .onChange(of: menu.returnRequest) { _, _ in
++            .onReceive(menu.$returnRequest.dropFirst()) { _ in
 +                if menu.card == newvioToken { isFocused = true }
 +            }
 +            .onDisappear {
@@ -80192,7 +80208,7 @@ index 64b11a461..bb75af316 100644
                  }
              }
 -            .shadow(color: .black.opacity(shadowOpacity), radius: shadowRadius)
-+            .shadow(color: .black.opacity(newvioLite ? 0 : shadowOpacity), radius: shadowRadius * 2, y: 14)
++            .shadow(color: .black.opacity(newvioLite ? 0 : shadowOpacity), radius: newvioLite ? 0 : shadowRadius * 2, y: 14)
              .modifier(TVAppFocusLift(
                  isFocused: showsFocusedAppearance,
                  isActive: tvAppPage,
@@ -80318,7 +80334,7 @@ index 64b11a461..bb75af316 100644
                      }
                  }
          } else {
-@@ -5409,3 +5443,113 @@ extension View {
+@@ -5409,3 +5443,130 @@ extension View {
          )
      }
  }
@@ -80380,6 +80396,23 @@ index 64b11a461..bb75af316 100644
 +struct NewvioWash: View {
 +    let url: String?
 +    var body: some View {
++        if newvioLite {
++            small
++        } else {
++            ZStack {
++                Color.black
++                if let url, let link = URL(string: url) {
++                    AsyncImage(url: link) { phase in
++                        if let image = phase.image { image.resizable().scaledToFill().blur(radius: 140, opaque: true).opacity(0.5) }
++                    }
++                }
++            }
++            .clipped()
++        }
++    }
++
++    /// Older models blur a tiny copy and stretch it.
++    private var small: some View {
 +        GeometryReader { geo in
 +            ZStack {
 +                Color.black
