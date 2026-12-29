@@ -80017,7 +80017,41 @@ index 83aabb300..8146144df 100644
      }
  
      static var appIcon: NuvioAppIcon {
-@@ -391,6 +392,10 @@ struct LaunchSplashOverlay: View {
+@@ -74,6 +75,8 @@ enum NuvioAppIcon: String, CaseIterable, Identifiable {
+     case copper
+     case graphite
+     case liquidGlass = "liquid_glass"
++    /// White sliced N on solid black.
++    case pureBlack = "pure_black"
+     /// The app's own icon, last in the picker: the one icon that is not a Nuvio mark.
+     case classic
+ 
+@@ -88,6 +91,7 @@ enum NuvioAppIcon: String, CaseIterable, Identifiable {
+         case .copper: return L10n.string("tvos_app_icon_copper", fallback: "Copper")
+         case .graphite: return L10n.string("tvos_app_icon_graphite", fallback: "Graphite")
+         case .liquidGlass: return L10n.string("tvos_app_icon_liquid_glass", fallback: "Liquid Glass")
++        case .pureBlack: return "Pure Black"
+         case .classic: return "NuvioTVOS"
+         }
+     }
+@@ -101,6 +105,7 @@ enum NuvioAppIcon: String, CaseIterable, Identifiable {
+         case .copper: return "Copper"
+         case .graphite: return "Graphite"
+         case .liquidGlass: return "LiquidGlass"
++        case .pureBlack: return "PureBlack"
+         case .classic: return "Classic"
+         }
+     }
+@@ -231,7 +236,7 @@ struct LaunchSplashOverlay: View {
+     /// animation's own colours.
+     static func symbolColours(for icon: NuvioAppIcon) -> [String: (UInt32, UInt32)]? {
+         switch icon {
+-        case .original, .liquidGlass, .classic:
++        case .original, .liquidGlass, .pureBlack, .classic:
+             return nil
+         case .arcticBlue:
+             return [
+@@ -391,6 +396,10 @@ struct LaunchSplashOverlay: View {
      private static let wordmarkOffsetX: CGFloat = -151
  
      var body: some View {
@@ -80028,7 +80062,7 @@ index 83aabb300..8146144df 100644
          Group {
              if visible {
                  Group {
-@@ -699,3 +704,79 @@ struct SeasonalHomeSnow: View {
+@@ -699,3 +708,80 @@ struct SeasonalHomeSnow: View {
          }
      }
  }
@@ -80045,6 +80079,7 @@ index 83aabb300..8146144df 100644
 +        case .copper: return .orange
 +        case .graphite: return .gray
 +        case .liquidGlass: return .white
++        case .pureBlack: return .black
 +        default: return .indigo
 +        }
 +    }
@@ -80120,7 +80155,7 @@ index 11cc8371c..f62bb0aa1 100644
                  backgroundImage(url)
              } else {
 -                gradientBackground
-+                RadialGradient(colors: [profileColor.opacity(0.5), profileColor.opacity(0.12)],
++                RadialGradient(colors: NuvioBranding.appIcon == .pureBlack ? [.black, .black] : [profileColor.opacity(0.5), profileColor.opacity(0.12)],
 +                               center: .center, startRadius: 0, endRadius: 1150)
              }
  
@@ -80132,7 +80167,7 @@ index 11cc8371c..f62bb0aa1 100644
 -                    .frame(height: 48 * Self.dp)
 -                    .overlay { SeasonalWordmarkHat() }
 -                    .accessibilityLabel(Text("Nuvio"))
-+                NewvioLogo(tint: profileColor)
++                NewvioLogo(tint: NuvioBranding.appIcon == .pureBlack ? .black : profileColor)
 +                    .frame(width: 110 * Self.dp, height: 110 * Self.dp)
 +                Text("Newvio")
 +                    .font(.system(size: 34 * Self.dp, weight: .semibold))
@@ -80935,7 +80970,67 @@ index cb32fa42f..5bbac43fa 100644
                  SettingsToggleRow(
                      title: L10n.string("settings_desktop_layout", fallback: "Desktop Settings Layout"),
                      subtitle: L10n.string(
-@@ -8455,6 +8494,8 @@ private struct LayoutDiscoverySettingsView: View {
+@@ -6513,6 +6552,49 @@ enum HomeLayoutOption {
+     }
+ }
+ 
++/// A small picture of the Poster Grid screen, for the layout preview.
++private struct NewvioGridPreview: View {
++    @AppStorage("nuvio.tv.settings.layout.newvioGridLight") private var light = false
++
++    private var ink: Color { light ? .black : .white }
++
++    var body: some View {
++        ZStack(alignment: .top) {
++            light ? Color(white: 0.94) : Color(red: 0.07, green: 0.09, blue: 0.14)
++            VStack(alignment: .leading, spacing: 10) {
++                HStack(alignment: .top, spacing: 20) {
++                    VStack(alignment: .leading, spacing: 8) {
++                        Text("DUNE: PART TWO").font(.system(size: 26, weight: .heavy))
++                        Text("Movie • Sci-Fi • 2024").font(.system(size: 12, weight: .semibold)).opacity(0.7)
++                        ForEach([300, 280, 290, 200], id: \.self) { width in
++                            Capsule().fill(ink.opacity(0.35)).frame(width: CGFloat(width), height: 6)
++                        }
++                    }
++                    Spacer(minLength: 0)
++                    RoundedRectangle(cornerRadius: 12, style: .continuous)
++                        .fill(LinearGradient(colors: [.orange, .brown], startPoint: .topLeading, endPoint: .bottomTrailing))
++                        .frame(width: 260, height: 146)
++                }
++                Text("Popular").font(.system(size: 13, weight: .bold))
++                ForEach(0..<2, id: \.self) { row in
++                    HStack(spacing: 10) {
++                        ForEach(0..<8, id: \.self) { column in
++                            RoundedRectangle(cornerRadius: 6, style: .continuous)
++                                .fill(Color(hue: Double((row * 8 + column) % 11) / 11, saturation: 0.45, brightness: 0.6))
++                                .frame(width: 66, height: 99)
++                        }
++                    }
++                }
++            }
++            .padding(.horizontal, 24)
++            .padding(.top, 16)
++        }
++        .foregroundColor(ink)
++        .frame(width: 640, height: 330, alignment: .top)
++        .clipped()
++    }
++}
++
+ private struct HomeLayoutLivePreview: View {
+     @Environment(\.settingsInCard) private var inCard
+     let layout: String
+@@ -6693,6 +6775,9 @@ private struct HomeLayoutLivePreview: View {
+                 .padding(.bottom, 8)
+             }
+             .frame(width: 640, height: 330)
++            .overlay {
++                if layout == "Grid View" { NewvioGridPreview() }
++            }
+             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+             .overlay(
+                 RoundedRectangle(cornerRadius: 16, style: .continuous)
+@@ -8455,6 +8540,8 @@ private struct LayoutDiscoverySettingsView: View {
      @AppStorage(SettingsKey.heroCatalogs) private var heroCatalogsData = Data()
      @AppStorage(SettingsKey.fullscreenHeroBackdrop) private var fullscreenHeroBackdrop = true
      @AppStorage(SettingsKey.ambientMode) private var ambientMode = false
@@ -80944,17 +81039,19 @@ index cb32fa42f..5bbac43fa 100644
      @AppStorage(SettingsKey.homeHeroRatingsEnabled) private var homeHeroRatingsEnabled = true
      @AppStorage(SettingsKey.posterLabels) private var posterLabels = false
      @AppStorage(SettingsKey.continueWatchingLabels) private var continueWatchingLabels = CardLabelVisibility.always.rawValue
-@@ -8642,6 +8683,22 @@ private struct LayoutDiscoverySettingsView: View {
+@@ -8642,6 +8729,24 @@ private struct LayoutDiscoverySettingsView: View {
                  .disabled(!heroEnabled)
                  .settingsLeaf(.home, section: "HOME LAYOUT")
  
-+                SettingsToggleRow(
-+                    title: "Light Poster Grid",
-+                    subtitle: "Use a light background for the Poster Grid layout",
-+                    isOn: $newvioGridLight,
-+                    accentColor: accentColor
-+                )
-+                .settingsLeaf(.home, section: "HOME LAYOUT")
++                if homeLayout == "Grid View" {
++                    SettingsToggleRow(
++                        title: "Light Poster Grid",
++                        subtitle: "Use a light background for the Poster Grid layout",
++                        isOn: $newvioGridLight,
++                        accentColor: accentColor
++                    )
++                    .settingsLeaf(.home, section: "HOME LAYOUT")
++                }
 +
 +                SettingsToggleRow(
 +                    title: "Add-on Posters",
@@ -80967,7 +81064,7 @@ index cb32fa42f..5bbac43fa 100644
                  SettingsToggleRow(
                      title: L10n.string("layout_ambient_mode", fallback: "Ambient Mode"),
                      subtitle: L10n.string(
-@@ -20976,7 +21033,7 @@ private struct AboutSettingsView: View {
+@@ -20976,7 +21081,7 @@ private struct AboutSettingsView: View {
                          title: L10n.string("release_update_check_now", fallback: "Check Now"),
                          subtitle: atvloadlyService.isEnabled
                              ? L10n.string("release_update_check_now_atvloadly_subtitle", fallback: "Check GitHub now and install a newer version with atvloadly")
@@ -80976,7 +81073,7 @@ index cb32fa42f..5bbac43fa 100644
                          value: releaseUpdateService.isChecking
                              ? L10n.string("atvloadly_status_checking", fallback: "Checking…")
                              : L10n.string("release_update_check_now_value", fallback: "Check"),
-@@ -20990,7 +21047,7 @@ private struct AboutSettingsView: View {
+@@ -20990,7 +21095,7 @@ private struct AboutSettingsView: View {
                  }
                  SettingsToggleRow(
                      title: L10n.string("release_update_check_toggle", fallback: "Check for Updates"),
@@ -80985,7 +81082,77 @@ index cb32fa42f..5bbac43fa 100644
                      isOn: Binding(
                          get: { releaseUpdateService.isEnabled },
                          set: {
-@@ -32487,10 +32544,10 @@ private extension View {
+@@ -25298,16 +25403,22 @@ private struct SyncedAddonSettingsRow: View {
+             if let onConfigure {
+                 AddonReorderButton(systemImage: "gearshape", disabled: false, action: onConfigure)
+                     .accessibilityLabel(L10n.string("tvos_settings_addon_configure", fallback: "Configure"))
++            } else {
++                Color.clear.frame(width: 52, height: 52)
+             }
+ 
+             if let onRename {
+                 AddonReorderButton(systemImage: "pencil", disabled: false, action: onRename)
++            } else {
++                Color.clear.frame(width: 52, height: 52)
+             }
+ 
+             // The row itself toggles active/inactive, so a power button beside it
+             // did the same job twice. Uninstall is what the row could not offer.
+             if let onDelete {
+                 AddonReorderButton(systemImage: "trash", disabled: false, action: onDelete)
++            } else {
++                Color.clear.frame(width: 52, height: 52)
+             }
+ 
+             if let onMove {
+@@ -25317,6 +25428,9 @@ private struct SyncedAddonSettingsRow: View {
+                 AddonReorderButton(systemImage: "chevron.down", disabled: !canMoveDown) {
+                     onMove(false)
+                 }
++            } else {
++                Color.clear.frame(width: 52, height: 52)
++                Color.clear.frame(width: 52, height: 52)
+             }
+         }
+     }
+@@ -25344,7 +25458,7 @@ private struct SyncedAddonSettingsRow: View {
+                     Text(subtitle ?? addon.subtitle)
+                         .font(.system(size: 16, weight: .medium))
+                         .foregroundColor(.white.opacity(addon.isEnabled ? 0.56 : 0.36))
+-                        .lineLimit(2)
++                        .lineLimit(2, reservesSpace: true)
+                 }
+ 
+                 Spacer(minLength: 20)
+@@ -31388,6 +31502,8 @@ private struct AddonSettingsRow: View {
+ 
+             if let onDelete {
+                 AddonReorderButton(systemImage: "trash", disabled: false, action: onDelete)
++            } else {
++                Color.clear.frame(width: 52, height: 52)
+             }
+ 
+             if let onMove {
+@@ -31397,6 +31513,9 @@ private struct AddonSettingsRow: View {
+                 AddonReorderButton(systemImage: "chevron.down", disabled: !canMoveDown) {
+                     onMove(false)
+                 }
++            } else {
++                Color.clear.frame(width: 52, height: 52)
++                Color.clear.frame(width: 52, height: 52)
+             }
+         }
+     }
+@@ -31428,7 +31547,7 @@ private struct AddonSettingsRow: View {
+                     Text(addon.description)
+                         .font(.system(size: 16, weight: .medium))
+                         .foregroundColor(.white.opacity(addon.isInstalled ? 0.56 : 0.36))
+-                        .lineLimit(2)
++                        .lineLimit(2, reservesSpace: true)
+                 }
+ 
+                 Spacer(minLength: 20)
+@@ -32487,10 +32606,10 @@ private extension View {
                  .environment(\.onGlassPanel, true)
                  .glassEffect(.regular, in: shape)
          } else {
@@ -81000,3 +81167,838 @@ index cb32fa42f..5bbac43fa 100644
          }
      }
  
+diff --git a/tvosApp/NuvioTV/Images.xcassets/NuvioIconPreviewPureBlack.imageset/Contents.json b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPreviewPureBlack.imageset/Contents.json
+new file mode 100644
+index 0000000..afaf2ae
+--- /dev/null
++++ b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPreviewPureBlack.imageset/Contents.json
+@@ -0,0 +0,4 @@
++{
++  "images" : [ { "filename" : "preview.png", "idiom" : "universal" } ],
++  "info" : { "author" : "xcode", "version" : 1 }
++}
+diff --git a/tvosApp/NuvioTV/Images.xcassets/NuvioIconPreviewPureBlack.imageset/preview.png b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPreviewPureBlack.imageset/preview.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..4e730022bbe93ba60305b7275f22cf3b573fb53b
+GIT binary patch
+literal 5037
+zcmdT|`9IWc_y3Hs8%x#+*-Dv6Gm)Jp*+tTV7;BQ-nlOZn!5!I3kt{a}aVKk*W{j~+
+z6n8|j?-FClHl}3zUY_UmeLc^=@ceY<^O@^hpL3n%{XXZ4x3V<m<re3LAc)u0#K0PY
+zVBjYV;$#QHA)xpc1PKM28l1lxlD#};?=3tl!M^H&zjaw=*3U=AK|t_4w#ndz1?qh)
+zqk@fh++^*kfT}CnP%xiHG?GQ~S!52zq{r~guo+ySrwLm6$OiJDcuVCkV_B6skFy$b
+zo<$Dl?Cy#E=B*y-^`+NptE_C8->W9M*J^KsZ{&<~K~^$ykBLKikX(lpJM`EY0m(HZ
+zAp;@?ieq(y1i0ED8Noyt_81aQFhT!ME%?V<y6HAIJLNGx-au~T0a}hF3Sx=E*7Cbq
+znV}R4t0Isu<sfX^iOok?8JX{_1xxF@M+l7>0RaIOeiM4%zJ0@@W=ZKEs+5p_M%`9@
+z_$f>MC=&7eyJZs^VVfR%?e%q+uYX@-dIV(|$VEA$<5JG;A#pfd<8MBx_dj8IvHG$N
+zzZYJkE%1@wQd0%rzI`hro-{0$JV39A`0;Me%Gx@0_T}MGTD%afDJY3%;{WsOqw{8{
+zQA(KDyLa!(8sN~LPt?UP1~}XiQ6*cbvnu@SkzaGUk<NCa(`)sL(Y6yX29tSf+sY_u
+zyD|3AO(Z*_)!zpKwua~=6NxO|gB7rmI==^=nQ`qiLwau$IoYF`6B9`|0#=6LjGphf
+z>sAorX6qmjG2(>7CDFgUIx3YCc8f`Dc;J!VIp6Qm62moE?U7P18gC>9Z;B1H$tx{I
+zDB6?-E*EQtO2eB98Nz*CIog=e^_vQXgCco}Glyrbo1F#BP#6EwIjoKU@z%IF{!F~b
+z(*!!KIZe?fAE>W|WaD5R3habVdP#|H7}FVigz07Qyb1Du2V4j&2X?$9kuu@Lr<V~B
+z|7TnjuY_7&ULL^<uHY6T8cJxKl~%chSXfv{bv!E0$4)SwClmZN5^KB$suZz@o1s+!
+zikfqK@{tTRAMsc0o`WIGkhtpF^A;AoVjMjcYfEcL%EkJsD#5h0GzST6YYVh0Lour;
+zDr&0{N&X;#gro}ES&A&O+T2@Im2|vx%(}U+Ub`kM$#?fUL5c_7)XMOQ1QBUVJp6<q
+zepw5wFM7tcDCpY2llQ_E3XwFA>+xT`xTcXV@N&u-`UQdK8CU2R>w%m+JT0UoYm^f0
+z5tmXCgX9%~H+k6VC;mx<O{#$R7l84yKre8u^xqN#g+G+1DI7sS(r#QBaYQ%!|I6Hi
+zXHGa40?UnEAkHR1SB8QPPmD7cW`Q4$6#%cVBB1lX6=mDX2;Mu)*gNS0Vay>9O(_{k
+zYN$)LJS})-{L^9B6cS>glL;ori0b1Z(QqOt`k3C=toY^O_kym(H3_kkNJLAO(#1^G
+zkB$;eWdt1r)O_*FTl2WIXV0n?Wdz_@4V-@Iix;pLRv+#s-E@XHUy)f<Ji2HgPrGVh
+zEvs3_wORGHmsEs>h0(06Q*{@ary>=EUAZtWNQjjnPb+YR9$ENF>@B=5M|<`jQx*~>
+zOehaArt?Ne9r^|a?mn-85Rh3unMLt>Dc0Rxp3I`x4&~`FatO+@MNUWeT_7vzE<soA
+z;3WafsSJ~2|0)iRr`AJy*_UTl{Juty2CUO-U|#*D=kMQdT+zp(+?`hMRj3GaH>+A?
+z6g^*Vl{g!qS7Ka0dtF<AQ$~Oj)OPsBCv}CBCyDNM!9SZ41mj~U^pEJog32Tbb>F<|
+zYN4Ln!gF0Y)%%fDH>m!f9BurgtgNi%R%o>%#`gYwJvHw^!tzMnNOX*2-cx<K#{_Hc
+zKV4*yh+#Y?-Cb5RVd~q*CmI3YIJLC3d&b7b=63J5L;hU4!;M}8%1@s?ds$yUD6+8%
+z4waOYRDW;tZ(XBFBY4gFK)I8#mzQFGk3v_rW;BnO@-fN)8o|l}vrU(up5{P8WiKw(
+zlkqFAW27LBFlMQuWlNu+tB8n*9l!jms2f|`KUZG9e$Dgg(<hDKB_xSN^55T!*rsS5
+zW2~%p<X9ZXKn}-GpXRT$MNCBQ>yC%c9ih#vmGYYvrVDs^d;fF8=D>9oyEW@#$_`i$
+zj}ybg!=HzTA1)4*pP)F^t^c-^l}brr8vBcY+MbW9y>xC@cy@L+L*q`qB8df@#>dB}
+zK4`JOIEXF#O@n7<FfSaM|M9~J?3662NqlnRlALIQJe!dHRur(rsLr3dzo*^*#{R+X
+z_D^y?^$iDW5LYFBA_7ml&Z%`eB*MIW|5Rs{|JJ&@r0zXo5R#mnoccR6M!nlZ9j{Vg
+zlh&7X)>y?QBr5N1{$U_@$VTa7P`UtsL+KkgZk*{C`7EYG(5u_5^P4aV3)8mD)`<H4
+z{npO!#d6dAB0jF#^$Q>-D9WK%fB(%5V%_>{Z3b7V*>0!5v^AGow>^E~NX1fl+5kfs
+zXKydTC#{!QR;E1K7@<wyE%H2`#8E$`{4oIuDHm?<+LSpQU{9^j$oGe^W)KnkT5r>B
+zWh^Q-M2D}l$~p5EmFEthlulf7GM__3NM$$mb-N^E<;4`pEnAR0F393HZwx`^uWxMN
+zFf#K>vdmWgb26d{g=b~v9sURdLCiiEDFpzpdV9SqR-+^u?>%eG4sUwTIOTik690JQ
+zenen!@NnJ8&=Pk+x`6%L+dYK#mt>AQ-?0|p&j)Vp$y0!Xvh(k9&CcawW%8h6P<xvL
+zPLZg>r)I|lJACeig{4`W`3zMV!mNrshjW|J2sZ53fdR$Brw;+M=v>XxOXfefgQjap
+zZwevUx5L$oJWsZwmsU{rb8#-n4%JV3?ejmSe=5=QjeBuX7FlXj!!=%ZxQDML$@6`Y
+zr@}5=fZzI*d3HYe{H`WI7vts441)Ny%(OpS^!YH!maXRuj2Xa2DB?~a9uLUjULXD&
+zz2q###MFsa<T>4aZlCtz!UJ^Z`nR_v`7RzGRm~K8yh`A&L<x019#N&HXHNIyYiren
+zMMPkPIGIT#;EW*1!ootse-gT0YKw98f?pNC68P#;Zrj>S`<;cpk^&T|$M+-0w1adW
+z{9=|?(8-RDj*8noa!=FKUBTbX$guT~C#vt%+a2)D=EUTLv2;Yt`g*|5O5}d$Ai-HH
+zY?dQ4{|ohK7DJqk^0Hg=?xQD9qFY+@m2f2C1hLa?qwnrwd`C65DP|}@;w|XJ(#Yf<
+z8rW>?93^N`wDH$84}iaOOdO#)ZN*P)>@;;}{R3rv*P_QgTKPtPyMeV0tm`jb2}46e
+z+gk6#+&nxO_l~CpKNl-Gc84|xV~!!9lpe8g;Mwu;4U3r8skaxLD=6#jDbn~|Wv#Im
+zIR9zqBiPW;P}_QcSu=C<%MK2SL?W@Edwyr9YnLq*1L>IjtOl5q0`iian>8$gEKVCB
+z&kv7`++oaL1}Qh57B-txw^@Rh_|wI?ztk?yKu!ULYVJHuO>Agr0G7=3Q;l!%oI|n`
+zIOt_qCDB&q@<?Uq#x0QiPRB~f^U&n<`-J)V`KIP*4jd)HH?NtDx>A%^Q6W%HVTyn6
+z&P_S2a_iWslv|4DRKaO_Wh;C})Eah~BN-SsquyBl9dg2tzLF~%_jfcbbM?kN${Xy1
+zdw5kt)PY|CDvKSsxwp{#vaRjybFZ-p?K7sQbnLen;ACcaILPVB;N=^t>gugkN)Dtz
+zt^-`WGtCOlx4o4A<&<kJ$Ep<mA)kp<0}m^U-Gt1n`%Y(QhGWK;-d>`J;`K?ebG`qR
+zey`zj`t|WpC4h??-#=Y2G-Q)|%=!IO)_})D%gF2F{T`z5rWwYh)0Hbvb~DEnb3fq%
+zyHKRP<oB9}KYPtj^A2__qO>}6_O9Xd`ANE6@BcR5`Wi{*sMa+U<78c;uyl2+c=aoV
+zuQqdVK4=YDdoT9nMnLWQP&4!)wGTzYxV1sp-Zv{&H)s0qSD;AGRXpSb<7EWnofrGx
+zC@3nnp2!XFoy*u<aZx<?`<IxsJSpgYpKy+{2PJa<{x&h-Wnj^K%M?0Y$&LtAhjZ8H
+zuX2s<-mQ*!Cd3^(*g=Ni&a9gDTYUlj2S90KBX$6FppteNUoM%}{qP;Ss`6Pl#|5dN
+zpkU(lu&llwS?$q%OL67Qj@p@GDlV{OwlwH$wy{M|Av3F5b__)V74Xk<l@oLd+@j~*
+z?DGc<0l0I<j#byaidc>3nfaZ4U4|W!>`eljb&ZY^W}05=K(%)L?)QJ1ceXYT@jbYF
+z{d#&OO3QKQM=NB~>P(&oHL&<Qpug+7UeH73pz`nqWi88|EirhWbo6qXbcc|~n040;
+zCt6c0iX?BIE+fhJiemHE&Vz}QsjudDe$nh&(SW=YVtK^!3kp~PS(;u6gz!D4@@f!!
+zX8uN}kVjB%*wSF-L7Fn?U!Lrd|H_|n41H(7M)1wKV!s9Y)rtGtydGWI&7k|AU!bgC
+zctJ)-?(eEEEH17A5S;<Z%^9mdYG@3_uwgANlOuY=+#mYZ2fo=Ok+d52elG@dVQQJI
+zoIC_3Gk9lbqx-gx&+?TnasO_|t;c6<xiG1y#gr4`Nx6GcTfzwT<@WRMW_zw44U+s_
+zi94W@d!=H!H|^4`%}P>JQwylib0cY^91DkhcQq8|zPMz+-ZF~bK%MP+uhG@+<DOX^
+zGdSD%?EP2jtG#$G2(pV5&5;TTbX<)$U^&17fFuWYkB6<mKJ2)aFy_9>(~PtkA94(m
+zV2MS|%nmVO;XDxK!oos;8!vEO_W<uOw^b}`_<TJ*o5v|(m4AFaNt?OT#m?F0rx)Ej
+zq)7E1Is<^$g}F3jy0T2CpGPBU(H#6n4CL3y*V}5oqj5Hlp=?4YEZ=$wKhi+}zO&Ty
+zN~>ygJY9E${y0=u)PLi<MX7xqALw7^YzfW?f^5fC%|-9B@&Q~_Tbog-BSrkN$xYf{
+zsuzE>K}Z9wOWC{+T8oQ|n|Mw)Og<0jU!Vp-*REaD!2ghJOOfubfw5p9>qHvJ3==$C
+znZr9`W~R9JNNp0F$g(!l)-+qXyF;@(!ctRHW7`<6$<58JA)}D^0h$!@*e@J_F&GTz
+z-QSzHy}V|IAs3Ja)mRVGY$?pIZaumuIui6DpanC!c1?tXmF<uS)b&t<o?e~4O0$a?
+zp@Qz@0RFpmHV|YM{WwmD!ZG=#Zd~8flm4jFZaZgh6tsiIWo2zqaE^L+Th58x*(fYz
+zh601=<cJ^DVt9SAA4T%6P~s`_%r7b70t{AMT6)t43t<kGKWzbx=+Y-_i8h=*mHcsG
+z;Sa!-BU7e(^2Z_Qm``(IV<2@O(C*+{&nFa7;!c7Mi+oSrE-x={oY6}(qP2SV^KE|w
+zv~Xd9S?)xY($&>9Eq_c!L&Yfua<DI|hZ5df+1q!L!6X7%QNbu!RK#vm?ilNtDapSo
+z%MNXtPpnUn@%*6CcHzS0x<a3ig0}n3n>T}G{Atj%)1W+<<}<E|hR`qLSi`+0@JN4u
+zUfpk;)|MpkPOZrU38^aR%GBdm9N*T~wy0VJvxO63SkE3qYrrkhVLyKil|Qb-Knkbs
+z`80ifZFBj`l~&mKTxZB?7#LGqD_Uur=mifa02T97vfsm#8scHt3#m8s6LBy<H|X;t
+z%>i}?a&Xd>XsI?RPxcGHK#x4FUgHB92{CM~&ExL)5Y#cyd}U=!#?SxA+qSm)|BL|B
+zyp?3X;}DRzTDri7GCSlB#<@@-IN=OYo_6q|!>xj@<E>C$A{cD^z(`^Qwy8ry3Nt`m
+z8>q_x2}a9*%YWTUR4MVKyAO@njnS%<CU`S6&ErlvHA-%6ZOtz)2QAMGZT1xwXp3NA
+z0-UU?eOE3uqZ7TQ&8Un!Nk_ERI*n5`OXO*w0T<wotqQ-IQbdKTOS=`ta}mbJ9VN8_
+zIW;vk%P4R(0{%=H$1<6_SLJR8hJO&~K~j)n%T&d#-I&oOm%X)iX=rET2;vyjw4a+=
+zm0ZIzYI+r_uUVmgo6{>6+uI{hsnJ*SSqO2dp+{5WZyTWh=dXnR`(le389epbT(8zw
+RA6&yhriPXVW%|y<{{u%P8Ib@0
+
+literal 0
+HcmV?d00001
+
+diff --git a/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Back.imagestacklayer/Content.imageset/Contents.json b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Back.imagestacklayer/Content.imageset/Contents.json
+new file mode 100644
+index 0000000..81aba38
+--- /dev/null
++++ b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Back.imagestacklayer/Content.imageset/Contents.json
+@@ -0,0 +0,18 @@
++{
++  "images": [
++    {
++      "idiom": "tv",
++      "filename": "content.png",
++      "scale": "1x"
++    },
++    {
++      "idiom": "tv",
++      "filename": "content@2x.png",
++      "scale": "2x"
++    }
++  ],
++  "info": {
++    "author": "xcode",
++    "version": 1
++  }
++}
+\ No newline at end of file
+diff --git a/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Back.imagestacklayer/Content.imageset/content.png b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Back.imagestacklayer/Content.imageset/content.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..74feb94bd2e2f2b7e66573ee9cc9ac46bccb2053
+GIT binary patch
+literal 930
+zcmeAS@N?(olHy`uVBq!ia0y~yV4MJCf8byPl6p2qN(>ClnVv3=Ar*7pUOmWrKtbTZ
+zhUUNJdFcxBEh+vJ;;)^lVP<Im_LhO+UWx*P3LBF{(kL|=1f!{djEwM!d3y%a{ijA2
+R-++0K!PC{xWt~$(695!Jjwb*B
+
+literal 0
+HcmV?d00001
+
+diff --git a/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Back.imagestacklayer/Content.imageset/content@2x.png b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Back.imagestacklayer/Content.imageset/content@2x.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..926248024ec4ed1cb0f661f1ec9377b1e178c8f8
+GIT binary patch
+literal 2606
+zcmeAS@N?(olHy`uVBq!ia0y~yU{+vYV0^&A1{8^9=lsgR!1>kF#WAE}&fDvTj0_4q
+z2R1a;pMS7OMuqEF+1WFa3=9ni>STe6{~T@rl9J3!3=Ane91IK-3>6p{9FC0&jt0nR
+vVi?T`qb0*=sW@6AjMj#uwc*gH4fTROS@t_0T)+ry)G>Iv`njxgN@xNA?vQ~$
+
+literal 0
+HcmV?d00001
+
+diff --git a/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Back.imagestacklayer/Contents.json b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Back.imagestacklayer/Contents.json
+new file mode 100644
+index 0000000..c47b5f2
+--- /dev/null
++++ b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Back.imagestacklayer/Contents.json
+@@ -0,0 +0,6 @@
++{
++  "info": {
++    "author": "xcode",
++    "version": 1
++  }
++}
+\ No newline at end of file
+diff --git a/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Contents.json b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Contents.json
+new file mode 100644
+index 0000000..f3a9012
+--- /dev/null
++++ b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Contents.json
+@@ -0,0 +0,14 @@
++{
++  "info": {
++    "author": "xcode",
++    "version": 1
++  },
++  "layers": [
++    {
++      "filename": "Front.imagestacklayer"
++    },
++    {
++      "filename": "Back.imagestacklayer"
++    }
++  ]
++}
+\ No newline at end of file
+diff --git a/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Front.imagestacklayer/Content.imageset/Contents.json b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Front.imagestacklayer/Content.imageset/Contents.json
+new file mode 100644
+index 0000000..81aba38
+--- /dev/null
++++ b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Front.imagestacklayer/Content.imageset/Contents.json
+@@ -0,0 +0,18 @@
++{
++  "images": [
++    {
++      "idiom": "tv",
++      "filename": "content.png",
++      "scale": "1x"
++    },
++    {
++      "idiom": "tv",
++      "filename": "content@2x.png",
++      "scale": "2x"
++    }
++  ],
++  "info": {
++    "author": "xcode",
++    "version": 1
++  }
++}
+\ No newline at end of file
+diff --git a/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Front.imagestacklayer/Content.imageset/content.png b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Front.imagestacklayer/Content.imageset/content.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..27b39e2373577221012da6dd0c0687e72722c2f2
+GIT binary patch
+literal 4115
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Front.imagestacklayer/Content.imageset/content@2x.png b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Front.imagestacklayer/Content.imageset/content@2x.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..d1048e5cfa5611bab0d670c626cfa5185b5107fa
+GIT binary patch
+literal 8552
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Front.imagestacklayer/Contents.json b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Front.imagestacklayer/Contents.json
+new file mode 100644
+index 0000000..c47b5f2
+--- /dev/null
++++ b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlack.imagestack/Front.imagestacklayer/Contents.json
+@@ -0,0 +0,6 @@
++{
++  "info": {
++    "author": "xcode",
++    "version": 1
++  }
++}
+\ No newline at end of file
+diff --git a/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Back.imagestacklayer/Content.imageset/Contents.json b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Back.imagestacklayer/Content.imageset/Contents.json
+new file mode 100644
+index 0000000..81aba38
+--- /dev/null
++++ b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Back.imagestacklayer/Content.imageset/Contents.json
+@@ -0,0 +0,18 @@
++{
++  "images": [
++    {
++      "idiom": "tv",
++      "filename": "content.png",
++      "scale": "1x"
++    },
++    {
++      "idiom": "tv",
++      "filename": "content@2x.png",
++      "scale": "2x"
++    }
++  ],
++  "info": {
++    "author": "xcode",
++    "version": 1
++  }
++}
+\ No newline at end of file
+diff --git a/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Back.imagestacklayer/Content.imageset/content.png b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Back.imagestacklayer/Content.imageset/content.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..74feb94bd2e2f2b7e66573ee9cc9ac46bccb2053
+GIT binary patch
+literal 930
+zcmeAS@N?(olHy`uVBq!ia0y~yV4MJCf8byPl6p2qN(>ClnVv3=Ar*7pUOmWrKtbTZ
+zhUUNJdFcxBEh+vJ;;)^lVP<Im_LhO+UWx*P3LBF{(kL|=1f!{djEwM!d3y%a{ijA2
+R-++0K!PC{xWt~$(695!Jjwb*B
+
+literal 0
+HcmV?d00001
+
+diff --git a/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Back.imagestacklayer/Content.imageset/content@2x.png b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Back.imagestacklayer/Content.imageset/content@2x.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..926248024ec4ed1cb0f661f1ec9377b1e178c8f8
+GIT binary patch
+literal 2606
+zcmeAS@N?(olHy`uVBq!ia0y~yU{+vYV0^&A1{8^9=lsgR!1>kF#WAE}&fDvTj0_4q
+z2R1a;pMS7OMuqEF+1WFa3=9ni>STe6{~T@rl9J3!3=Ane91IK-3>6p{9FC0&jt0nR
+vVi?T`qb0*=sW@6AjMj#uwc*gH4fTROS@t_0T)+ry)G>Iv`njxgN@xNA?vQ~$
+
+literal 0
+HcmV?d00001
+
+diff --git a/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Back.imagestacklayer/Contents.json b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Back.imagestacklayer/Contents.json
+new file mode 100644
+index 0000000..c47b5f2
+--- /dev/null
++++ b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Back.imagestacklayer/Contents.json
+@@ -0,0 +0,6 @@
++{
++  "info": {
++    "author": "xcode",
++    "version": 1
++  }
++}
+\ No newline at end of file
+diff --git a/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Contents.json b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Contents.json
+new file mode 100644
+index 0000000..f3a9012
+--- /dev/null
++++ b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Contents.json
+@@ -0,0 +0,14 @@
++{
++  "info": {
++    "author": "xcode",
++    "version": 1
++  },
++  "layers": [
++    {
++      "filename": "Front.imagestacklayer"
++    },
++    {
++      "filename": "Back.imagestacklayer"
++    }
++  ]
++}
+\ No newline at end of file
+diff --git a/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Front.imagestacklayer/Content.imageset/Contents.json b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Front.imagestacklayer/Content.imageset/Contents.json
+new file mode 100644
+index 0000000..81aba38
+--- /dev/null
++++ b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Front.imagestacklayer/Content.imageset/Contents.json
+@@ -0,0 +0,18 @@
++{
++  "images": [
++    {
++      "idiom": "tv",
++      "filename": "content.png",
++      "scale": "1x"
++    },
++    {
++      "idiom": "tv",
++      "filename": "content@2x.png",
++      "scale": "2x"
++    }
++  ],
++  "info": {
++    "author": "xcode",
++    "version": 1
++  }
++}
+\ No newline at end of file
+diff --git a/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Front.imagestacklayer/Content.imageset/content.png b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Front.imagestacklayer/Content.imageset/content.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..27b39e2373577221012da6dd0c0687e72722c2f2
+GIT binary patch
+literal 4115
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Front.imagestacklayer/Content.imageset/content@2x.png b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Front.imagestacklayer/Content.imageset/content@2x.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..d1048e5cfa5611bab0d670c626cfa5185b5107fa
+GIT binary patch
+literal 8552
+zcmeHsc|4Ts`~Nd2iqNSuC5mcLnFyb(*^)HbI!=?xIw;Cy50PcsbfhfLWD7YeI)-7C
+zN%kpOCR8VxvSj%f$zEg2QhwLddHueh&%fXQzy5R2^IZ3JUHAKa-PiSg;*Qx`u3Nih
+zErKBHNJkFYBZ#OHg5dfkR>O*m_?lS+*{(r4WOn>Q*2G7bKUnX>6~C<9kt=vN`CHLu
+z$@0zS1j}bOXM%3)1TuDQe{wq!buK%iRUx}O#Pm>;dZnxa?>RwfCeZZQrm<#;dny)r
+z%8x$V^r$2V(qGt)rXN0P|F-Ogvg6?8-vYN1iH>KzOlmIl<#l>To_`fN`MOVLb<4%F
+z>uH_$!zNZ-Uq{>(1E2oy?|+qn{tsp0ZU{S)>9ccE@w(<&R!6nQWq$|qUS4B$iRT(J
+z%~xwG9<%s#R}NKV=>(a@IYACF;B|kBGP3$?hgPG6(1ZB;cYQM*q-bjI`^Q&*RC4Ab
+zSBzdQdC-U0`==z4)T37Rq-|EhT79<`tq3M(?isVo`jPfj{C3{4P!2;N&N!ewOgnkl
+z%~~k)_@Y1Zl!z14yXmi-aq7b06Mgt)b;`heh!gp{BW)ss*>#S!W_!G+VLk0%agUXj
+z{$A-`;a6*jQH(_-0yfJJIy7W*zK`a}#yn#B9TDz5ttNSTQMR&fq-AVnV#x(3{;3hS
+zPhMWm*riUL*BLlpKe-;ESt7Xf?C9S9Nv6R^$L?)TTSU2C>@T=hTlu<TYvCcXukzVJ
+zskI12QbdA#Zq_BKoiw@Gs<bB_N0G-H(L2Ys3v!tec4(YE5#e83B}1Ky;B^!b5^rU*
+zZ@c5zcrjV}!smJk|6*phBh7G-eh{IY1xw2_ok}@>F$)>DMMsb#1DqH&dhuKm4ejZ3
+z)V?N9Pw~zbO)qi15t7gJv%j&5%iLg!d@4zE$u424-P<Th|5b&Kw7U7XT#Q1OZhPR^
+zFNpz2d~S~T!WpuQNvcPMr6@ay=m$$-FDiHN77CgWYMz7=5`SOuNL>N*m0prGch4`T
+z2;NGgp|XxyOw#%dHrZ497mk<;n}(p4PPAY1C`gekIQDhMzR0O?6p#J?3;eG+o1GL)
+z4%tI$U5%suidiklSyiFKGiPzKpL&b3MTlNVe4)&)>ibOF%ylB%J?tbLu~;YCS2_G1
+zv)KAA=5H&crQu2PDMQ`}Axy17gxY!X1%h{*x)Jh(*}LJf8A9>E@1r-ow<<0^DopQG
+zLWtV1v;K@rQfA?(4)*&ANTTrbV>9F5$Wzw#M@tck4qlx;^mn(=l_415cM&EB5u%*r
+zCT>vYOWA{dB}|zz{*x5g+8VYVYS-$iQ!HT?qA$+LBB|F95q2b`e+<pq>V4(IDjan;
+zgw;|I)=*i+^utcO9Y?u<SECQT1Ba}IUyTxR+~<(LRENG*6{XBq=@6!tEd1Yn7$u?C
+znWJ5V4UjIPR{Tb8&{+K%J7xX%j)hOlMcG`UJ<{T@ZSGLy#2m$Aft-Rsd_FX@Hv|<k
+zZIyRpONX$f&)#OmHo^d!?=SNg5PVX@8fwT)F(vFo$E`|;;tz<T<84c^u`AhufME|G
+z2SGUMXpLX)NfOlZyKH;La1<rHGQFeSyxFpFbg^_}%lB>cYg984icyVV^af$L=}WGZ
+zB>kEa9VyC>R{EY#C{L_Xatf|hK_HY9l$JMl<_DOSDwy?8uMUc_D;EQvhpB{@aZX@p
+z$y%d?6tdDhK01<hv16{r{x3QGVa>uRvP%k<k!46?q5sbMlmC@ib?|%kjrWxv7xF_V
+zTDSBA(S0&_MObPqQDYp?d?N6LqfFlqhaCln{SViQM3L6p*TktcGqS>C<Qi4pq1|}o
+z@u|OY6b%UEINF2(k&hW}2gA<f@(kFV2=0s(yk5O<i0qR6K;eiu6{F(pJMSyb48ae;
+z2VV^F;(Ca(Ya@2^Gnkbm%qEtKa@Ww1T4wPd5VdVO<g_=!sdtRg^AK3a@Jh!0`9CB(
+zsfg&U$8Sa=EQ{38teglbBq19SF@1CqQpq$JG&Mj}EfCzFV|kQ$hmQRu6$nhv506JG
+z|C?b7fNT2MnvG+8W~BwV&}4()s3o=kfFTZmudoRos98LjL}MIy=hz)LD?<15FvInG
+zEYhDFGDpjPJ`%qM+0@=x!Xnrm??@rt0oN0b!ZqD?j?ifvWWf7~Z7q%e1yRonYcOyk
+zPyIBUY#~Os8c}v|P!4Ye7W{l8Xi>enjU1ARSp`;bqyH&WVJf=;&I+*&qV(^deZxyg
+zKXHjIUB({rJuR`l+@Zq;+eQl9y>dp5pD;}hu|P2xm;nqF4nd(Y=0$m3K?089*CEo(
+z>q&_xI@WpaPMsB_N0m}x`6nn9`=&P|&L~)Qhplx_bjXRn#eL8KqxD@!v`BFNE}5sW
+z3fNM53<;n_=?xSRh8=0Yj;%$~+;frsT{?_&sug)mzq2e~s4M;UVi1|n&U)MC3Z_BI
+z13*fD8|Dw$L^8-1z3xO~P~4CU8}JfHf;m(lZ}P{#)bNP^VaVRonMZ|*4v<f5yBf?+
+z%i&nj5nVz>73T@V-CGRl1-t}g0e(7}m44$lPP1_R>+q|Pgx@tPD);aPJ-;1`UB#8h
+z-gL@YC%gpw5`SC%DbfZZN<cu2H%`;W&gA!mPN0+N4lt$l-vl#-_iSxVlA>wkkLPqG
+z5a2hL=OY(-(D)?TK^YQRWQZAg_xiGPnxF^{48qDPyCs!J33KQ;3uT0#xeB2(`2S5T
+zJ_C#p|3fS@gx1`qNIyA(U1F6w7_qpEfrH}I6F)DpVMrInPDBEE47BO7|4A%%H2CGk
+z`VX<(3>buNx#tA#C2*kCF=t(n4Z4KoH4*P}T0*{i(8MkIlo~Irb^0ECNDwQt&k))I
+ziV{HHn*8y>M%ut}^`4<Ka;}eAUvpNx(Y_<X{-+m*{N+ECv!FNOZW-}^cUykl;?zJS
+zIm!*qX8H^cocAiZp77G|&1c2qwWz>~6s^jeQeBAWcNI=QJwjao=0DaX3EK$%nbRRe
+zv^RBrkucBUM~C#R3M{7T<cl^ne(MO!eZp8Kqb9aOCsOS@$EDF#cH6>=8Z*?9CAeF&
+zs(-}&h$6jG4j=orGI4eME_Sni@8)+&k~x}pB?rFEa+9UpJuAm2#z?hEf?(2JlCbY#
+zeS_ZP)1Hw(4t+tStq`1E`1cK;Oss{agq0oj50_sZklKC@9XK|<K+v_^XK1^rd+2j0
+zdLT`Zh%URLCg)gD-!H39-EAq*+_*NDn~X&<oz3C^1g|rk(+1kIyp*cM-}*C|+APjA
+znKQCs&V0-)S5YBHy3(yJAa$^vRQthksbxgfb|T1H>#B4KE?^u=UgyYskG7ojw86QW
+z!n%=~I;L@oAV#gBt9-;Iq0RYe`&S>-#7bC2GR_$wHmUg^2>eXtWPE(Ir%Hhv2VIAk
+zw;{=qmQ%o-mb?6ieUTaP*noGR#p!Oe8(auY`S>QV)Fq+h)UJZXD})?hR@BgCRhiS|
+zy;YYyFXA_?djnBu>(t_wDX0^pdgswntoQ+-dmJww-p!Yn{<vd)N0mZ!4%ZnAx4hGF
+z=`cBp!1F)MYbi5U8)9J1W+BZ$UZCeF=o&)sP#E@IG#pf2vLkn}NPcnlMa8dISEysX
+zhfK-e=VbQ=UE%;KTP<(pX?io3&!gopZqF27Pl8Gr$M2d}i%@cjcc$)z&4S-JX5Oq)
+z(ja%#kha}&Nh&@)A27RtJX<SOb-3`@jXVo=_8eqyA>(F_hsj-mImx!^(v08E`ig6C
+zDfzLCo<7K<I0{6@x5I8E8q4P!CFUX1__iRvGpfE|BduHwibBL5UcA*$Tinw?j^KZ#
+zdidTNR@g=o{=KVVG(w_k56_du$#HzssRX7J=nz~C1lKo=M(*Qre!I~D?I!d)PfCM7
+zRC`}JlPnn^2Ax6Htvt$ER@7r=w0?aC-9laa4#!wt0IrLZT<@CiPQ_OsO@|O11sT*&
+zY71PPf2d_ma=5Yov-sPeb$cSmmh-34ZrCsj>+S-f%qrRjdB*DY94%e#B-i_`&y~EA
+z&zT!vbK7G!=&v?xTMx*@D$Nk3??cQ=Ri6K;3+6<+)Z)P8G<h~ku4}X6`*TS@9+xPr
+z)WP1W*xpJk&O~YCFpp5Kx?p<SBP8nJ;w)*B#`-?0`D%41Nmz$Qs+jkGGuj)3vyC;L
+z=GM+$sUy!`Bt>iWZk}?`xE~Qin+Q%*+j?iw$SrN4=$TW~aFzGe-L`Z>xEpPvVo)y$
+z`W}^vdz?8|LDSr15OHZ^DD*Z?iqvP;DIPWHx%;QIY!Q>)Mps>u1%ns287|BCPH^~L
+z<xHQ)%qNY<eh2^fT?t=s0g(_|1C+M|sQac<YOgk*H%j_QA&1RLdsu$Y9SldaHP3%@
+zaXSdKFY3gtlD3B6OuuiK=XcRalUo$$b}#?gSn?h{Kq2=r222-|`Twd?@b}vjU_B*0
+z@p*2QLM(I;f988#i8SVUo}98TivE02)tuLHA~u2Cmn_Ih9C#*|;dz`aAC>00C*WM7
+z@?{5yj=kjB*Nrjnr?!32bzviTr<GGHcL^p8LDi#ekInMMaekkkyVFZl7UBtYIf8P=
+za@r}0bC2s<J2Yee=pCneS4#O3IhEUaiK+{ogcuE;q1J8jABE$#h2q$3MZLt~`w+v!
+z^O&zx7LLcd(8*FtHC5y(<NZ;!{c3Xg2`gsk>q+0_mI3Q^$Hwb7gyq-HPZDBGc&}9#
+z1_)Chr)RPWE8d6G*8ZFgo&gq}Se%E2qa%d!Q~Mp2+<ejoQ=}M8bxH0zO*tICYt&$z
+zqhQ<1%<&-W#;F=*o(y53fS{YWvYa~d(7Rl$SgZOvWv<SQDh=l_v`?<@z+D?*yPVe*
+zVt2*$=nK_pNxp*Ty6l(?K|IMg+g<q0LF2+BGrG9WkG7egrKc{_J#4U1%3PzbX4rE4
+z)P=UiG0y&3J#H=#&Wd{ATUDpy#RBG}jqpsW=cWf!0fc(aoNhfyI7^60&n+8GL=Wgj
+zC3sdI*k%6tOMaMQewe-^t-EtwQ~~pMQuMC+@OwGU0mYt+{%0c6JpE0@^zgtyG=202
+z^oYjk1HX@1NN#UGO>S2v^8#2JgoTfU94p~9e%E`A3&Kg~xI5}H|8ASuT{v20Za6rv
+z!*I@Ve?Q(RH8ALMG5SU3L=ciCp({rpdK<Q3^5wDOcVQBrPTmM9s2}{Npvx7{mo(Z9
+zF+L3G6@8uOqq>zbHd6{UM!ZDj1)kKfe(~#TCA^uj(`lmV`f##w0DU6|vW&_?N^A6{
+zQ+0cTVpQu-COD{H2<kWyDtg@|Axe)L-=la$IA>(yaWT?wMZfTa#X8C_5Rx$CroRFF
+zA}MD)U_8>Pblor6FzUhq^Rp@SgG&J~@D<-@M{^q@WQbC_1iG^JtJNgh#4OW*k!v#%
+zSe|S23SaS(IXAG`N#OTFU7XE@!&Lqk)C;JAT09M}U61w0qg>*9<P4udg^+A(TT2b^
+zpyUVJ#dfWP38+{leU%QsfFp137$p7RFc*)YeXV&i=V{4?o=~bH4Ry8X$~xp5v&YHb
+z?PI5L?JlKd&DokzKh&XPrbO?LejDwLn(zYj7G|a9FYFDn!|aLgq$9+N0{bEjhmH!V
+ziEu+$r^EX7;e2uS7L~!we_Lu*4}4c7{V+#O-tU<IT-Llw53~gC+B2+KoyrpBim1hl
+z0N*TlN406)dg`_Dg$KRrO*klu`{c3b<iZY$B}Dzj)cH}1I)AHb-?6D*@bshzTW9V`
+zbGGz$aJ>~u0QY4C!;J19>Axp(nHszOW?#jyC018kdye32PngVnYzfhGCv$!yJ9*On
+z?ZcXYQMD<wVT#F&u_xE13SJkED&DfYXc_zEYeek(Lc5!NFWK$xHDY=yp{7WJgUM6p
+z&ZxnNp>Ia>Jsa4G_=-O4Do;GE*AnP6I<lh0i?J5Q1P{<wbJvt^7E!SAkLea~nJ|+7
+zl18dc7qpY^%J&g7)uY9h&Ll5QO0fcC4)B(Ozv3%+Uks`rGAEA;E5<{mMf=6z))apq
+zrWX-s8>5{?aI+IWBt;w6&wL#&duCKA`lR`LuXBVfRpt-*!TCwMAe}1lR-B$0Bx%Sd
+zjXYuWM>RumO-el7Buya6;*_|35#;94v=lDStywaz<_&!9-4O;|qH4Gsn$t4iB$#7=
+zEk_Tqhcyw~KM;|C!1lcky20)zI~*91yLrQmNEM!BdzFG`;rkyWm1gv%vT_SQbz-3b
+z4_}cY@U?t;9+5UhaGRaSzg*}W`9KmnqkVQlL#)%gh;=AAFXy>m8@He7?K$lz@bgO7
+z`LR>(Rp9a&w0vq|z0scv91A~_CHHwz>S{4rYPJg$H8qlPrhD38q7!W;WHD|~UJ(6f
+zbz|@v=f;`IHx{A#y(zg_qr+Oa9csc}w=a!#n70H<i)=JTyx=zE^YTLVUE2aKEN1{|
+zf0S|NM&<1kj9Gm*A2CJsJ>q+6t~ad{5u@NlB-k(K+IP$+GL}!ED?N@&FIU;!?HbzL
+zr`J97^rojz^2LgJP&G7lL#Z7Kl@`S=3HAE90L`LZI5A3SQ^$_-@u2b7Hvx3)dp$Fk
+zPCu}iyxCT2p^m7*Jd=6}U!ncP6c|I%gpK|J`jn1n?~~;3*hK#orjPi8@jd!97P(P-
+z9~cOL!HMcx*6bqdNw-4l7=lkydxK1%zryL^@G{g?_{CZt1RrLEKkAkf;T-S$bNbC9
+z><voeZZ_6&qP;%RQD-HTB)QrJSrlzR6tpEJ1A5>!+x?STA5(I(C--;mO%$bj0!1zJ
+zEGB_*HcX#F&Rh`rBSWC8HLeG6Q&7XiKv(Jgarg?g`<y36wZ?WT6-M=DGue7eIIiX|
+zru6!6nVmH;XOgQNeR|ea?5v;caMG?0op@^pqw0E7`jx-FW;MoG2|du5oLr|AFyq18
+zIM%>4NE2L=D#^j7>46P<`%Rh5TcTs?7l@lCgWg%>wAycWd)*s4Z=zhWUHU<AuIruo
+z3Vzp8p^xV>8`uAcsKUK86Yv{3bMXCP8Vl|V7H8{#=fdoJHfPQ;wwS_`Rmb%=i^=vM
+zYh;%W{{Gskka=qx|5Manan1emf@#vWmM>?^rwtK>3_$ix*!q%ZVOrh{TW5-9c$IhI
+z)9_t_#%YSSm@Se3@X@;$nC40A(fmsj8U*pmJ~DabDf34N`TLb0Q?Hlq%zF|Wd<Mr;
+zA9woZNFmqr3)gUQHe28Nks{=}PA&I3p^^S*&Jm$D+-AIjuLX7qD^>qmXWD3A#Nv0g
+zlV{JPP988_T0+-6UjLL<n(S`dXq*4a{CG!|w$#MZSHhH?aMH*w#>o6Lg&+EYp?N+V
+zE@(}8G5StWiPZnCRi*GyYy4bKy5J!i8H1Kvn;4m!X83t`$ME0ES@8e}|G&kSMWjgx
+zu37%leeqah)4+(d!5UI;nqXM#YGT;L!g@ow%a(n+GivM9qa?cviYdc|qgUjfr^$+N
+zFRfAHc5P{4I%-uvd!=_IaJjdev3w>LWh(Oa-Sl5<3+-E<(K|#5F*@=wMG!A%_4d&N
+zLqnwXIwDeZ%jh(jF(Rijn3XU^3JOMZtc9MW-r8ZynXSn`f>ZBhb_8bZX^1FhZnGAu
+zl}d_maj@6Xs@8$8VW)RJTwEZSWC^N*2ciPEhUu$&YsGTJ(dC2anD%l4f6q-^zy%<Z
+zeZrd^<=wBY87lNr?9Q^t<UGz?1UZ`|%qZf@Z9=?2Ury~^?<BBQ+~yzXR$WveIs(*S
+zkfJrs1E#A)0Zn-BTYVs>g7d9sQ_$#T3btbUnz4iu_qpK!tUrHuX{LnSVTmq#HOfjL
+zX&&oW<57G?ygwkhfVr3_we`h$kUCIc>~<hRnNQ@zq_t3$)Vl>#fTv<Ov2=N0W#94L
+z{ItSR=h(SwP~E=d6J@!r@bn|lJuT55RB#?NvVI%bH16$=u-RLW%|NSnBuDMyrD;{W
+zg0k~X2Or!|Ih$N{H~(nq-4bRKBP$NHYv-$ohyu{ldIWSXuk>|77tHx>_=tXPeyDy~
+z^AKn}Cmd-d$2&R+IX6J2z$PYfzT;S)y`v!LQbDJZokPb%v}X&bN!CEvDETmBRN(Ku
+ztMKiPwD=Jac(VlggueA418s)0F)RDZ{#xR#cgWZ#-Whccz($fq3To-ONsOMXE5UVN
+zz9r?qYsD=#JK^P*OO0NUFKyI!H5lXwI;CRd4b#H6AT+oar0>VvsY&^mTE%v_wQ^B~
+zH`bXALe-WHP)=m^o)$sFun9eoUP_+M(vYO<!xXGXVlcao2u;yVTH{%3wj(r{1NvXw
+z+?(kHZ4gK<aau$=2Xupgd->82-~=NfnG_nPoV>9rHBJ=_>B)$&pJ0kk4;+Io8c8tl
+zz!mKU0Vg9J@VAGj4OwHSV$w<hlc`*x%~Shcs_!a;XoJyxFz}PmTl}sxMvuI2IF6qH
+z9YqmTOKsjD>29K|2>S%~qR)XOR~TyuibsWxv06mPCl)I8lOqj$_hA|32$DhCra;?*
+zOh3|2^~i>*hzUIKVFL-)O!WZVwh`(SFy#nS^?Iz^R)?$b9zu2CzJwH{m&24<PpVCI
+zSH)za8z6tD7Y6Dyd(kF_2=k{XnV{=q7ZJUJ#_|QB3#fJuTY{N`Zt>foUvmbbWWMRs
+z1tTO2fu(EvUajst$EryZJOh!C4d6xayi>%62qj+d`h&;`EXL>Qch(6b(5lAkDegFI
+z-k@L8`lo=#1M<{BU8SyvH0(5Y>P^!sasZH?fEk+mT+XT#z80krygl`{b6-N4q8#zu
+z%|Ah#7$MlHcHXcj((_d52)kK@+yQ!dHR`VVBKJI98B)z=H$J-x_gWg-Bkyg7q}~N{
+z2Q#7DH|7oBSHpAdArX|-HRGejgp!GHDY`OToa`@<;jgBP!K7_*F0%AIWmqDHVy9C<
+z(D3?vW9R@(4C~>&wS(u9%J{Vzf&{4nb2<D!i(7sNh-V6T0HW^TTH?>Ph1zKiQSppO
+zuCHVdLJo;*AoM(~SF6uL<D|TBL`qeRvIkDh%G*b$`FGOYxMB)oWe(XmNhWg$VJZt=
+zG3OHAi((}NA?B5Cq}}Jt4N0-WCoUsI9GE(-BZm#Vf(0z|Um)|Td_DOGKvLy}W3j2#
+z*q0wk(66Wk9KOonrI}&Ifo%Xg{2fTfp3gvYmGIs5iz-(Uq7vqp?oa3(MIXbZKy`;(
+zyXY#$YSo3~P?ac0z|X=5AQuLp{x57LxX-an$U)Gqw!%_9NfCAc?0@1VuwsGm`Y-_N
+zAohR-q}UpLe}AJS)g6K;$^wfTgz$ZE#CWWqX5Km8aTpaxt7S#k;_w(;k8bh4QpWEZ
+zlRH}a%V`P{j2-Z!|Bx{q6HCeO|A&nG9KbI%U#Ot+B;#MUmLi`(FsBaLzyy^d$k^2&
+zk}eM~g#1SCKzlL-DL+0al!*V-jf!BnBk&H>CR#|7x1LlZ!BEcFwkl*!hTtpVwWS0O
+z8^!1x&22|Y_+6o>jB@y1bGcN2oE#RH8Zepc%i-U(6CN4A44*Z?bAv9xD=3Ycpy{@@
+z!skqca+Fa}qJw?={C<n2m9y$^$3o^&+C(OKwuKa}%L|Qt-`qDdG`li)O{X75t^R$z
+zcLp|iR{gcq9%DCIA$bZ=p-rAWj>2bJ8><H^HgzGz4mhH6ju3%QxW3DRZ=j2{Ek&fh
+z$$7%B{W~Ucx^{DH-N;u(JLQFE;jS&{;uvUUKk{)1LcexOTuhJ6?D}J=$=y2gXmxsH
+twyg3safd;=<^SqS^Zz}JWq=<3ZG|YM)V;kV#TNUYWMO-#_#pN2{{sP^l~Vu!
+
+literal 0
+HcmV?d00001
+
+diff --git a/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Front.imagestacklayer/Contents.json b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Front.imagestacklayer/Contents.json
+new file mode 100644
+index 0000000..c47b5f2
+--- /dev/null
++++ b/tvosApp/NuvioTV/Images.xcassets/NuvioIconPureBlackSeasonal.imagestack/Front.imagestacklayer/Contents.json
+@@ -0,0 +0,6 @@
++{
++  "info": {
++    "author": "xcode",
++    "version": 1
++  }
++}
+\ No newline at end of file
+diff --git a/tvosApp/Project.swift b/tvosApp/Project.swift
+index 2b12fbf..1b4effc 100644
+--- a/tvosApp/Project.swift
++++ b/tvosApp/Project.swift
+@@ -213,7 +213,7 @@ let appTarget: Target = .target(
+             "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
+             // Settings > Look > Appearance > App Icon: every `NuvioAppIcon` except
+             // `.classic` (primary), plus all eight Seasonal Effects variants.
+-            "ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES": "BrandIconSeasonal NuvioIconOriginal NuvioIconOriginalSeasonal NuvioIconArcticBlue NuvioIconArcticBlueSeasonal NuvioIconEmerald NuvioIconEmeraldSeasonal NuvioIconRoseGold NuvioIconRoseGoldSeasonal NuvioIconCopper NuvioIconCopperSeasonal NuvioIconGraphite NuvioIconGraphiteSeasonal NuvioIconLiquidGlass NuvioIconLiquidGlassSeasonal",
++            "ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES": "BrandIconSeasonal NuvioIconOriginal NuvioIconOriginalSeasonal NuvioIconArcticBlue NuvioIconArcticBlueSeasonal NuvioIconEmerald NuvioIconEmeraldSeasonal NuvioIconRoseGold NuvioIconRoseGoldSeasonal NuvioIconCopper NuvioIconCopperSeasonal NuvioIconGraphite NuvioIconGraphiteSeasonal NuvioIconLiquidGlass NuvioIconLiquidGlassSeasonal NuvioIconPureBlack NuvioIconPureBlackSeasonal",
+             "FRAMEWORK_SEARCH_PATHS": ["$(inherited)", "$(SRCROOT)/../Vendor/LibTorrent"],
+             "HEADER_SEARCH_PATHS": ["$(inherited)", "$(SRCROOT)/../Vendor/LibTorrent"],
+             "LD_RUNPATH_SEARCH_PATHS": ["$(inherited)", "@executable_path/Frameworks"],
