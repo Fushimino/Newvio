@@ -79649,7 +79649,7 @@ index ff6906682..24d5b680e 100644
                      .ignoresSafeArea()
              } else {
 +                if newvioLayout == "Modern" && !showsLoading {
-+                    NewvioMorphBackdrop(url: homeBackdropURL, expanded: focusedRowIndex > 0)
++                    NewvioMorphBackdrop(url: homeBackdropURL, full: focusedRowIndex == 0)
 +                } else {
                  HomeHeroBackdropView(
                      url: showsLoading
@@ -79792,43 +79792,52 @@ index ff6906682..24d5b680e 100644
          let ratingsPending = homeHeroRatingsEnabled && fetched == nil && cached == nil
          let primaryValues = values
          let showSecondLine = badge != nil || !ratingBadges.isEmpty || ratingsPending
-@@ -22965,3 +23037,139 @@ extension String {
+@@ -22965,3 +23037,148 @@ extension String {
          return lines.joined(separator: "\n")
      }
  }
 +
-+/// Spotlight window on the first row, full screen artwork further down.
++/// Full screen spotlight on the first row, faded artwork in the top right further down.
 +struct NewvioMorphBackdrop: View {
 +    let url: String?
-+    let expanded: Bool
++    let full: Bool
 +
 +    var body: some View {
 +        GeometryReader { geo in
 +            ZStack(alignment: .topTrailing) {
 +                NewvioBackdrop()
 +                Color.clear
-+                    .frame(width: geo.size.width * (expanded ? 1 : 0.5),
-+                           height: geo.size.height * (expanded ? 1 : 0.5))
++                    .frame(width: geo.size.width * (full ? 1 : 0.68),
++                           height: geo.size.height * (full ? 1 : 0.72))
 +                    .overlay {
 +                        AsyncImage(url: URL(string: url ?? ""), transaction: Transaction(animation: .easeInOut(duration: 0.4))) { phase in
-+                            if let image = phase.image { image.resizable().scaledToFill() } else { Color.white.opacity(0.06) }
++                            if let image = phase.image { image.resizable().scaledToFill() } else { Color.clear }
 +                        }
 +                    }
-+                    .overlay {
++                    .clipped()
++                    .mask {
 +                        ZStack {
-+                            LinearGradient(colors: [.black.opacity(0.85), .clear], startPoint: .leading, endPoint: .center)
-+                            LinearGradient(colors: [.clear, .black.opacity(0.9)], startPoint: .center, endPoint: .bottom)
++                            LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .center)
++                            Rectangle().opacity(full ? 1 : 0)
 +                        }
-+                        .opacity(expanded ? 1 : 0)
 +                    }
-+                    .clipShape(RoundedRectangle(cornerRadius: expanded ? 0 : 28, style: .continuous))
-+                    .padding(.top, expanded ? 0 : 60)
-+                    .padding(.trailing, expanded ? 0 : 70)
++                    .mask {
++                        ZStack {
++                            LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom)
++                            Rectangle().opacity(full ? 1 : 0)
++                        }
++                    }
++                // Darkens the left and bottom so the text and rows stay readable.
++                ZStack {
++                    LinearGradient(colors: [.black.opacity(0.8), .clear], startPoint: .leading, endPoint: .center)
++                    LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom)
++                }
++                .opacity(full ? 1 : 0)
 +            }
 +            .frame(width: geo.size.width, height: geo.size.height, alignment: .topTrailing)
 +        }
 +        .ignoresSafeArea()
-+        .animation(.easeInOut(duration: 0.55), value: expanded)
++        .animation(.easeInOut(duration: 0.6), value: full)
 +    }
 +}
 +
@@ -80521,15 +80530,6 @@ index a38a8304e..aa33413a8 100644
                      .frame(maxWidth: isTVApp ? 720 : 960, alignment: .leading)
                      .padding(.bottom, isTVApp ? 16 : 24)
              }
-@@ -9861,7 +9891,7 @@ private struct TvDetailsRelatedRow: View {
-     private static let cardsPerStep = 3
- 
-     /// TV App's sizes are Home's only: this row keeps the Default sizes its step and strip assume.
--    private var cardLayout: String { TVAppHome.isActive(homeLayout) ? "Modern" : homeLayout }
-+    private var cardLayout: String { true ? "Modern" : homeLayout }
-     private var cardWidth: CGFloat { homeLayout == "Compact" ? 170 : 210 }
-     private var cardHeight: CGFloat { homeLayout == "Compact" ? 255 : 315 }
-     private var spacing: CGFloat { homeLayout == "Compact" ? 22 : 28 }
 diff --git a/tvosApp/NuvioTV/Sources/UI/Home/SurpriseMeView.swift b/tvosApp/NuvioTV/Sources/UI/Home/SurpriseMeView.swift
 index 13424658e..bb7a067a7 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Home/SurpriseMeView.swift
