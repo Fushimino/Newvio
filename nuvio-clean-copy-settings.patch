@@ -80382,7 +80382,7 @@ index 069e8c41a685e2e638296144972152d233bac97f..2653f2052ebe8d29d19a669ac37e2413
          if Thread.isMainThread {
              NotificationCenter.default.post(name: settingsChangedNotification, object: nil)
 diff --git a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
-index fdadec5e34952cd16edec5cabd20f4177db03e8d..4e0bbf0605e2d2df79de8f5ac97ddf05b53de10b 100644
+index fdadec5e34952cd16edec5cabd20f4177db03e8d..f2f425a155b799c100f4879bbadda30b5365c9c1 100644
 --- a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
 +++ b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
 @@ -6808,8 +6808,8 @@ private struct TVMainTabSettingsObserver: View {
@@ -80553,11 +80553,13 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..4e0bbf0605e2d2df79de8f5ac97ddf05
              }
  
              // 3. Scrollable catalog rows overlay, with pinned Hero at the top
-@@ -10887,7 +10949,134 @@ struct TVHomeView: View {
+@@ -10887,7 +10949,150 @@ struct TVHomeView: View {
          }
      }
  
 +    @State private var newvioAtSpotlight = true
++    @State private var newvioDownReady = false
++    @FocusState private var newvioDownFocused: Bool
 +
 +    private var newvioShowsSpotlight: Bool {
 +        newvioAtSpotlight && newvioLayout == "Modern" && collectionHome == nil
@@ -80638,8 +80640,22 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..4e0bbf0605e2d2df79de8f5ac97ddf05
 +            .foregroundColor(.white.opacity(0.85))
 +            .shadow(color: .black.opacity(0.6), radius: 6)
 +            .padding(.bottom, 36)
-+            .allowsHitTesting(false)
++            // A full width target right under the buttons, so Down lands here
++            // and not diagonally on the side menu.
++            .frame(maxWidth: .infinity)
++            .contentShape(Rectangle())
++            .focusable(newvioDownReady)
++            .focused($newvioDownFocused)
++            .focusEffectDisabled()
 +            .ignoresSafeArea()
++        }
++        .onChange(of: newvioDownFocused) { _, focused in
++            if focused && newvioAtSpotlight { newvioSwitch(toSpotlight: false) }
++        }
++        .onAppear {
++            // Not at once, or it could take the first focus from Play.
++            newvioDownReady = false
++            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { newvioDownReady = true }
 +        }
 +        .background(Color.black.ignoresSafeArea())
 +        .focusSection()
@@ -80688,7 +80704,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..4e0bbf0605e2d2df79de8f5ac97ddf05
  #if NUVIO_SIDEBAR_WATCHDOG
          let _ = TVHomeDebugTrace.recordHomeBodyEvaluation()
          let _ = TVHomeDebugTrace.sampleViewChanges("Home") { Self._printChanges() }
-@@ -20872,29 +21061,26 @@ struct TVHeroView: View {
+@@ -20872,29 +21077,26 @@ struct TVHeroView: View {
          // An AniList title's name under its logo: the logo shrinks and the description gives
          // up a line, so the name never has to be cut short in the hero's fixed height.
          let nameBelow = meta.logoUrl == nil ? nil : AniListMetaBuilder.nameUnderLogo(meta)
@@ -80724,7 +80740,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..4e0bbf0605e2d2df79de8f5ac97ddf05
                          .foregroundColor(.white.opacity(0.48))
                          .italic()
                          .lineSpacing(3)
-@@ -20903,7 +21089,9 @@ struct TVHeroView: View {
+@@ -20903,7 +21105,9 @@ struct TVHeroView: View {
                          .padding(.top, 4)
                  } else {
                      Text(description.wrappedEveryNWords(9))
@@ -80735,7 +80751,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..4e0bbf0605e2d2df79de8f5ac97ddf05
                          .foregroundColor(.white)
                          .lineSpacing(3)
                          .lineLimit(nameBelow == nil ? 4 : 3)
-@@ -22715,10 +22903,10 @@ struct TVHeroMetaLine: View {
+@@ -22715,10 +22919,10 @@ struct TVHeroMetaLine: View {
              episodeLine ?? meta.localizedTypeLabel,
              meta.genres?.first,
              episodeLine == nil ? formattedRuntime : nil,
@@ -80748,7 +80764,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..4e0bbf0605e2d2df79de8f5ac97ddf05
          let isEpisodeMode = episodeRatingsIdentifier != nil
          let episodeId = episodeRatingsIdentifier
          // Include the active profile and rating settings: catalog enrichment can add IDs, and
-@@ -22737,7 +22925,7 @@ struct TVHeroMetaLine: View {
+@@ -22737,7 +22941,7 @@ struct TVHeroMetaLine: View {
              return AddonRatingsService.cachedHeroRatings(for: meta)
          }()
          let cachedTitleFallback = homeHeroRatingsEnabled ? AddonRatingsService.cachedHeroRatings(for: meta) : nil
@@ -80757,7 +80773,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..4e0bbf0605e2d2df79de8f5ac97ddf05
              guard homeHeroRatingsEnabled else { return [] }
              if isEpisodeMode {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroEpisodeDisplayRatings(
-@@ -22750,6 +22938,7 @@ struct TVHeroMetaLine: View {
+@@ -22750,6 +22954,7 @@ struct TVHeroMetaLine: View {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroDisplayRatings(for: meta, fetched: fetched ?? cached))
              }
          }()
@@ -80765,7 +80781,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..4e0bbf0605e2d2df79de8f5ac97ddf05
          let ratingsPending = homeHeroRatingsEnabled && fetched == nil && cached == nil
          let primaryValues = values
          let showSecondLine = badge != nil || !ratingBadges.isEmpty || ratingsPending
-@@ -22965,3 +23154,177 @@ extension String {
+@@ -22965,3 +23170,177 @@ extension String {
          return lines.joined(separator: "\n")
      }
  }
