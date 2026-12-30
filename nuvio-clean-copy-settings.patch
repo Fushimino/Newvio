@@ -80382,7 +80382,7 @@ index 069e8c41a685e2e638296144972152d233bac97f..2653f2052ebe8d29d19a669ac37e2413
          if Thread.isMainThread {
              NotificationCenter.default.post(name: settingsChangedNotification, object: nil)
 diff --git a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
-index fdadec5e34952cd16edec5cabd20f4177db03e8d..a1cbddc5cdfd876b4cae1cc9d29b0095eea59301 100644
+index fdadec5e34952cd16edec5cabd20f4177db03e8d..5add4e36d71c304be83e63da661f42380d5447aa 100644
 --- a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
 +++ b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
 @@ -6808,8 +6808,8 @@ private struct TVMainTabSettingsObserver: View {
@@ -80553,7 +80553,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..a1cbddc5cdfd876b4cae1cc9d29b0095
              }
  
              // 3. Scrollable catalog rows overlay, with pinned Hero at the top
-@@ -10887,7 +10949,101 @@ struct TVHomeView: View {
+@@ -10887,7 +10949,110 @@ struct TVHomeView: View {
          }
      }
  
@@ -80630,8 +80630,17 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..a1cbddc5cdfd876b4cae1cc9d29b0095
 +        newvioHome
 +            .onMoveCommand { direction in
 +                // Up from the first row returns to the spotlight.
-+                guard direction == .up, newvioLayout == "Modern", focusedRowIndex == 0 else { return }
-+                newvioSwitch(toSpotlight: true)
++                guard direction == .up, newvioLayout == "Modern" else { return }
++                // Only an Up that moved nothing means the highlight is already at
++                // the top. Arriving on the first row from below must not count.
++                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
++                    guard focusedRowIndex == 0, !newvioAtSpotlight,
++                          Date().timeIntervalSince(NewvioReturn.shared.lastFocusMove) > 0.5 else { return }
++                    newvioSwitch(toSpotlight: true)
++                }
++            }
++            .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.didUpdateNotification)) { _ in
++                NewvioReturn.shared.lastFocusMove = Date()
 +            }
 +            .opacity(newvioGrid || newvioShowsSpotlight ? 0 : 1)
 +            .disabled(newvioGrid || newvioShowsSpotlight)
@@ -80655,7 +80664,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..a1cbddc5cdfd876b4cae1cc9d29b0095
  #if NUVIO_SIDEBAR_WATCHDOG
          let _ = TVHomeDebugTrace.recordHomeBodyEvaluation()
          let _ = TVHomeDebugTrace.sampleViewChanges("Home") { Self._printChanges() }
-@@ -20872,29 +21028,26 @@ struct TVHeroView: View {
+@@ -20872,29 +21037,26 @@ struct TVHeroView: View {
          // An AniList title's name under its logo: the logo shrinks and the description gives
          // up a line, so the name never has to be cut short in the hero's fixed height.
          let nameBelow = meta.logoUrl == nil ? nil : AniListMetaBuilder.nameUnderLogo(meta)
@@ -80691,7 +80700,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..a1cbddc5cdfd876b4cae1cc9d29b0095
                          .foregroundColor(.white.opacity(0.48))
                          .italic()
                          .lineSpacing(3)
-@@ -20903,7 +21056,9 @@ struct TVHeroView: View {
+@@ -20903,7 +21065,9 @@ struct TVHeroView: View {
                          .padding(.top, 4)
                  } else {
                      Text(description.wrappedEveryNWords(9))
@@ -80702,7 +80711,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..a1cbddc5cdfd876b4cae1cc9d29b0095
                          .foregroundColor(.white)
                          .lineSpacing(3)
                          .lineLimit(nameBelow == nil ? 4 : 3)
-@@ -22715,10 +22870,10 @@ struct TVHeroMetaLine: View {
+@@ -22715,10 +22879,10 @@ struct TVHeroMetaLine: View {
              episodeLine ?? meta.localizedTypeLabel,
              meta.genres?.first,
              episodeLine == nil ? formattedRuntime : nil,
@@ -80715,7 +80724,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..a1cbddc5cdfd876b4cae1cc9d29b0095
          let isEpisodeMode = episodeRatingsIdentifier != nil
          let episodeId = episodeRatingsIdentifier
          // Include the active profile and rating settings: catalog enrichment can add IDs, and
-@@ -22737,7 +22892,7 @@ struct TVHeroMetaLine: View {
+@@ -22737,7 +22901,7 @@ struct TVHeroMetaLine: View {
              return AddonRatingsService.cachedHeroRatings(for: meta)
          }()
          let cachedTitleFallback = homeHeroRatingsEnabled ? AddonRatingsService.cachedHeroRatings(for: meta) : nil
@@ -80724,7 +80733,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..a1cbddc5cdfd876b4cae1cc9d29b0095
              guard homeHeroRatingsEnabled else { return [] }
              if isEpisodeMode {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroEpisodeDisplayRatings(
-@@ -22750,6 +22905,7 @@ struct TVHeroMetaLine: View {
+@@ -22750,6 +22914,7 @@ struct TVHeroMetaLine: View {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroDisplayRatings(for: meta, fetched: fetched ?? cached))
              }
          }()
@@ -80732,7 +80741,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..a1cbddc5cdfd876b4cae1cc9d29b0095
          let ratingsPending = homeHeroRatingsEnabled && fetched == nil && cached == nil
          let primaryValues = values
          let showSecondLine = badge != nil || !ratingBadges.isEmpty || ratingsPending
-@@ -22965,3 +23121,177 @@ extension String {
+@@ -22965,3 +23130,177 @@ extension String {
          return lines.joined(separator: "\n")
      }
  }
@@ -81118,7 +81127,7 @@ index 8e5d7d5e8163571dfda89f075b1d510edf9367dd..dccd619c722cfe9e81125b15b2d0c9a2
                  with: .modifier(
                      active: LeavingScreenModifier(isLeaving: true),
 diff --git a/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift b/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
-index 64b11a461704bf7bb79e0ba62320c363ea018ab3..3eebb331f0d7b5d18b530b2dc27847a23ad19814 100644
+index 64b11a461704bf7bb79e0ba62320c363ea018ab3..28abc0253a47c5950f3bc4374d62689069001b05 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
 @@ -104,7 +104,7 @@ enum AppPanelStyle {
@@ -81298,7 +81307,7 @@ index 64b11a461704bf7bb79e0ba62320c363ea018ab3..3eebb331f0d7b5d18b530b2dc27847a2
                      }
                  }
          } else {
-@@ -5409,3 +5443,132 @@ extension View {
+@@ -5409,3 +5443,134 @@ extension View {
          )
      }
  }
@@ -81422,6 +81431,8 @@ index 64b11a461704bf7bb79e0ba62320c363ea018ab3..3eebb331f0d7b5d18b530b2dc27847a2
 +    @Published var menuOpen = false
 +    /// True while Home swaps between the spotlight and the rows.
 +    @Published var holdMenu = false
++    /// When the highlight last moved to a different item.
++    var lastFocusMove = Date.distantPast
 +    @Published var returnRequest = 0
 +    var card: UUID?
 +
