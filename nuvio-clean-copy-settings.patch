@@ -80382,7 +80382,7 @@ index 069e8c41a685e2e638296144972152d233bac97f..2653f2052ebe8d29d19a669ac37e2413
          if Thread.isMainThread {
              NotificationCenter.default.post(name: settingsChangedNotification, object: nil)
 diff --git a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
-index fdadec5e34952cd16edec5cabd20f4177db03e8d..5add4e36d71c304be83e63da661f42380d5447aa 100644
+index fdadec5e34952cd16edec5cabd20f4177db03e8d..4e0bbf0605e2d2df79de8f5ac97ddf05b53de10b 100644
 --- a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
 +++ b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
 @@ -6808,8 +6808,8 @@ private struct TVMainTabSettingsObserver: View {
@@ -80553,7 +80553,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..5add4e36d71c304be83e63da661f4238
              }
  
              // 3. Scrollable catalog rows overlay, with pinned Hero at the top
-@@ -10887,7 +10949,110 @@ struct TVHomeView: View {
+@@ -10887,7 +10949,134 @@ struct TVHomeView: View {
          }
      }
  
@@ -80572,7 +80572,31 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..5add4e36d71c304be83e63da661f4238
 +            withAnimation(.easeInOut(duration: 0.6)) { newvioAtSpotlight = toSpotlight }
 +            if toSpotlight { gridHeroFocusRequestGeneration += 1 }
 +        }
-+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { NewvioReturn.shared.holdMenu = false }
++        if !toSpotlight { newvioFocusFirstRow() }
++        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { NewvioReturn.shared.holdMenu = false }
++    }
++
++    /// Leaving the spotlight, ask for a card by name instead of leaving tvOS to pick,
++    /// which lands on the side menu.
++    private func newvioFocusFirstRow() {
++        guard let section = visibleSections.first(where: { $0.hasContent && !$0.isLoadingPlaceholder }) else { return }
++        let key: String
++        if let saved = store.lastFocusedCardID, saved.hasPrefix("\(section.id)\u{1}") {
++            key = saved
++        } else if let folder = section.collectionFolders.first {
++            key = TVHomeCardIdentity.folderKey(rowID: section.id, folder: folder)
++        } else if let first = section.items.first {
++            key = TVHomeCardIdentity.key(rowID: section.id, item: first)
++        } else {
++            return
++        }
++        // Twice: the row may still be coming back into view on the first try.
++        for delay in [0.1, 0.45] {
++            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
++                guard !newvioAtSpotlight else { return }
++                forceSetFocusedCardID(key)
++            }
++        }
 +    }
 +
 +    private var newvioSpotlight: some View {
@@ -80664,7 +80688,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..5add4e36d71c304be83e63da661f4238
  #if NUVIO_SIDEBAR_WATCHDOG
          let _ = TVHomeDebugTrace.recordHomeBodyEvaluation()
          let _ = TVHomeDebugTrace.sampleViewChanges("Home") { Self._printChanges() }
-@@ -20872,29 +21037,26 @@ struct TVHeroView: View {
+@@ -20872,29 +21061,26 @@ struct TVHeroView: View {
          // An AniList title's name under its logo: the logo shrinks and the description gives
          // up a line, so the name never has to be cut short in the hero's fixed height.
          let nameBelow = meta.logoUrl == nil ? nil : AniListMetaBuilder.nameUnderLogo(meta)
@@ -80700,7 +80724,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..5add4e36d71c304be83e63da661f4238
                          .foregroundColor(.white.opacity(0.48))
                          .italic()
                          .lineSpacing(3)
-@@ -20903,7 +21065,9 @@ struct TVHeroView: View {
+@@ -20903,7 +21089,9 @@ struct TVHeroView: View {
                          .padding(.top, 4)
                  } else {
                      Text(description.wrappedEveryNWords(9))
@@ -80711,7 +80735,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..5add4e36d71c304be83e63da661f4238
                          .foregroundColor(.white)
                          .lineSpacing(3)
                          .lineLimit(nameBelow == nil ? 4 : 3)
-@@ -22715,10 +22879,10 @@ struct TVHeroMetaLine: View {
+@@ -22715,10 +22903,10 @@ struct TVHeroMetaLine: View {
              episodeLine ?? meta.localizedTypeLabel,
              meta.genres?.first,
              episodeLine == nil ? formattedRuntime : nil,
@@ -80724,7 +80748,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..5add4e36d71c304be83e63da661f4238
          let isEpisodeMode = episodeRatingsIdentifier != nil
          let episodeId = episodeRatingsIdentifier
          // Include the active profile and rating settings: catalog enrichment can add IDs, and
-@@ -22737,7 +22901,7 @@ struct TVHeroMetaLine: View {
+@@ -22737,7 +22925,7 @@ struct TVHeroMetaLine: View {
              return AddonRatingsService.cachedHeroRatings(for: meta)
          }()
          let cachedTitleFallback = homeHeroRatingsEnabled ? AddonRatingsService.cachedHeroRatings(for: meta) : nil
@@ -80733,7 +80757,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..5add4e36d71c304be83e63da661f4238
              guard homeHeroRatingsEnabled else { return [] }
              if isEpisodeMode {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroEpisodeDisplayRatings(
-@@ -22750,6 +22914,7 @@ struct TVHeroMetaLine: View {
+@@ -22750,6 +22938,7 @@ struct TVHeroMetaLine: View {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroDisplayRatings(for: meta, fetched: fetched ?? cached))
              }
          }()
@@ -80741,7 +80765,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..5add4e36d71c304be83e63da661f4238
          let ratingsPending = homeHeroRatingsEnabled && fetched == nil && cached == nil
          let primaryValues = values
          let showSecondLine = badge != nil || !ratingBadges.isEmpty || ratingsPending
-@@ -22965,3 +23130,177 @@ extension String {
+@@ -22965,3 +23154,177 @@ extension String {
          return lines.joined(separator: "\n")
      }
  }
@@ -81645,27 +81669,107 @@ index b6b585dbcfb17d9f50e348076dcc867951dfec34..f438e81e93243ace715d47cfb657f81e
              VStack(alignment: .leading, spacing: 24) {
                  Text(L10n.string("library_title", fallback: "Library"))
 diff --git a/tvosApp/NuvioTV/Sources/UI/Player/PlayerControls.swift b/tvosApp/NuvioTV/Sources/UI/Player/PlayerControls.swift
-index a5f6c97e41363cf204eddc8716e859a763679a14..538551f8e72f719cf319939c1c5d0d11b2eded4a 100644
+index a5f6c97e41363cf204eddc8716e859a763679a14..d9e752557fac513dc1a876ef3779ce69049e8d7f 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Player/PlayerControls.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Player/PlayerControls.swift
-@@ -1639,8 +1639,15 @@ struct PlayerControls: View {
+@@ -69,6 +69,8 @@ private struct PlayerQuickMenuAnchorPreferenceKey: PreferenceKey {
+ }
+ 
+ struct PlayerControls: View {
++    @AppStorage("nuvio.tv.settings.layout.newvioPlayerCompact") var newvioCompact = false
++    @AppStorage("nuvio.tv.settings.layout.newvioPlayerClear") var newvioClear = false
+     @ObservedObject var viewModel: PlayerViewModel
+     var didReportPlaybackStarted: Bool = false
+     var isSkipSegmentFocused: Bool = false
+@@ -1603,7 +1605,7 @@ struct PlayerControls: View {
+             }
+ 
+             Text(viewModel.title)
+-                .font(.system(size: 38, weight: .bold))
++                .font(.system(size: newvioCompact ? 28 : 38, weight: .bold))
+                 .foregroundColor(.white)
+                 .lineLimit(1)
+         }
+@@ -1628,7 +1630,7 @@ struct PlayerControls: View {
+     // MARK: - Bottom controls
+ 
+     private var bottomControls: some View {
+-        VStack(alignment: .leading, spacing: 24) {
++        VStack(alignment: .leading, spacing: newvioCompact ? 10 : 24) {
+             if !viewModel.isScrubbing {
+                 HStack(alignment: .bottom, spacing: 24) {
+                     playbackTitle
+@@ -1639,8 +1641,16 @@ struct PlayerControls: View {
              }
              timelineBar
          }
 -        .padding(.horizontal, 60)
 -        .padding(.bottom, 54)
-+        .padding(.horizontal, 40)
-+        .padding(.vertical, 30)
-+        .background(AnyShapeStyle(newvioLite ? AnyShapeStyle(Color.black.opacity(0.65)) : AnyShapeStyle(Material.ultraThinMaterial)), in: RoundedRectangle(cornerRadius: 36, style: .continuous))
++        .padding(.horizontal, newvioCompact ? 28 : 40)
++        .padding(.vertical, newvioCompact ? 14 : 30)
++        .shadow(color: .black.opacity(newvioClear ? 0.7 : 0), radius: 6)
++        .background(newvioClear ? AnyShapeStyle(Color.clear) : AnyShapeStyle(newvioLite ? AnyShapeStyle(Color.black.opacity(0.65)) : AnyShapeStyle(Material.ultraThinMaterial)), in: RoundedRectangle(cornerRadius: 36, style: .continuous))
 +        .overlay(
 +            RoundedRectangle(cornerRadius: 36, style: .continuous)
-+                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
++                .strokeBorder(Color.white.opacity(newvioClear ? 0 : 0.14), lineWidth: 1)
 +        )
 +        .padding(.horizontal, 48)
-+        .padding(.bottom, 40)
++        .padding(.bottom, newvioCompact ? 24 : 40)
          .animation(.playerControls, value: viewModel.isScrubbing)
      }
  
+diff --git a/tvosApp/NuvioTV/Sources/UI/Player/PlayerSubtitleOverlay.swift b/tvosApp/NuvioTV/Sources/UI/Player/PlayerSubtitleOverlay.swift
+index cad3ef321f7e9628af4f15932ed0c4afb2d8182a..23040e001bb59867c8fbdd19ca764f957232781a 100644
+--- a/tvosApp/NuvioTV/Sources/UI/Player/PlayerSubtitleOverlay.swift
++++ b/tvosApp/NuvioTV/Sources/UI/Player/PlayerSubtitleOverlay.swift
+@@ -6,7 +6,8 @@ import AetherEngine
+ 
+ enum PlayerSubtitleLayoutMetrics {
+     // Adds a little more clearance above the controls than the InSight tab gap.
+-    static let controlsVisibleLiftPoints: CGFloat = 272
++    static let controlsVisibleLiftPoints: CGFloat = 340
++    static let compactLiftPoints: CGFloat = 270
+ 
+     /// Whether a placed text line moves up with the bottom lines while the controls show:
+     /// only one aligned to the bottom (`\an1`–`\an3`, or none) without a `\pos` anchor.
+@@ -34,6 +35,7 @@ struct PlayerSubtitleOverlay: View {
+     let style: SubtitleStyle
+     var secondaryPosition: DualSubtitlePosition = .auto
+     let controlsVisible: Bool
++    @AppStorage("nuvio.tv.settings.layout.newvioPlayerCompact") var newvioCompact = false
+ 
+     private var textSize: CGFloat {
+         min(max(CGFloat(style.textSize) / 100 * 55, 2), 125)
+@@ -48,7 +50,9 @@ struct PlayerSubtitleOverlay: View {
+     }
+     private var isTopAligned: Bool { style.verticalAlignment.caseInsensitiveCompare("Top") == .orderedSame }
+     private var controlsVisibleOffset: CGFloat {
+-        controlsVisible && !isTopAligned ? -PlayerSubtitleLayoutMetrics.controlsVisibleLiftPoints : 0
++        controlsVisible && !isTopAligned
++            ? -(newvioCompact ? PlayerSubtitleLayoutMetrics.compactLiftPoints : PlayerSubtitleLayoutMetrics.controlsVisibleLiftPoints)
++            : 0
+     }
+     /// A placed line lifts with the bottom ones only when it sits at the bottom by its `\an`;
+     /// a line at the top or in the middle, or placed with `\pos` (a sign), stays, as libass does.
+@@ -503,6 +507,7 @@ struct MPVSubtitleOverlay: View {
+     let aspectMode: PlayerAspectMode
+     let style: SubtitleStyle
+     let controlsVisible: Bool
++    @AppStorage("nuvio.tv.settings.layout.newvioPlayerCompact") var newvioCompact = false
+ 
+     private var textSize: CGFloat {
+         min(max(CGFloat(style.textSize) / 100 * 55, 2), 125)
+@@ -514,7 +519,9 @@ struct MPVSubtitleOverlay: View {
+     }
+     private var isTopAligned: Bool { style.verticalAlignment.caseInsensitiveCompare("Top") == .orderedSame }
+     private var controlsVisibleOffset: CGFloat {
+-        controlsVisible && !isTopAligned ? -PlayerSubtitleLayoutMetrics.controlsVisibleLiftPoints : 0
++        controlsVisible && !isTopAligned
++            ? -(newvioCompact ? PlayerSubtitleLayoutMetrics.compactLiftPoints : PlayerSubtitleLayoutMetrics.controlsVisibleLiftPoints)
++            : 0
+     }
+     private var verticalOffset: CGFloat { CGFloat(style.subMarginY) }
+     private var horizontalMargin: CGFloat { CGFloat(min(max(style.horizontalMargin, 0), 200)) }
 diff --git a/tvosApp/NuvioTV/Sources/UI/Search/NativeSearchView.swift b/tvosApp/NuvioTV/Sources/UI/Search/NativeSearchView.swift
 index d9452b52dd4b77d1557028b4cfabb11d53b9591d..5561d4aa11404c393d35d44a74fbb8ebcf42f0ab 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Search/NativeSearchView.swift
@@ -81764,7 +81868,7 @@ index 89e7deeebe0b281bb89547c895ad99b520a44289..6431495a3257d5cdd20311210591ceea
  
              Text(release.releaseURL.absoluteString)
 diff --git a/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift b/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
-index cb32fa42fb8027749b1e13050a67c4bcb28f5eca..d1f0a3dc5d49ed46390f433cf11d3c1c2ac78c09 100644
+index cb32fa42fb8027749b1e13050a67c4bcb28f5eca..e360feddd85c62052d52317077b4f7c8bf70020d 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Settings/SettingsView.swift
 @@ -2623,7 +2623,7 @@ struct SettingsView: View {
@@ -82005,7 +82109,39 @@ index cb32fa42fb8027749b1e13050a67c4bcb28f5eca..d1f0a3dc5d49ed46390f433cf11d3c1c
                  SettingsToggleRow(
                      title: L10n.string("layout_ambient_mode", fallback: "Ambient Mode"),
                      subtitle: L10n.string(
-@@ -20976,7 +21080,7 @@ private struct AboutSettingsView: View {
+@@ -17333,6 +17437,8 @@ private struct PlaybackSettingsView: View {
+     @AppStorage(SettingsKey.playerShowEngineSwitch) private var playerShowEngineSwitch = false
+     @AppStorage(SettingsKey.playerShowCurrentTime) private var playerShowCurrentTime = true
+     @AppStorage(SettingsKey.playerShowFinishTime) private var playerShowFinishTime = true
++    @AppStorage("nuvio.tv.settings.layout.newvioPlayerCompact") private var newvioCompact = false
++    @AppStorage("nuvio.tv.settings.layout.newvioPlayerClear") private var newvioClear = false
+     @AppStorage(SettingsKey.playerShowDownloads) private var playerShowDownloads = true
+     @AppStorage(SettingsKey.playerShowParentalGuide) private var playerShowParentalGuide = true
+     @AppStorage(SettingsKey.shuffleAllSeries) private var shuffleAllSeries = false
+@@ -17779,6 +17885,22 @@ private struct PlaybackSettingsView: View {
+                     )
+                     .settingsLeaf(.pbIface, section: "Player interface")
+ 
++                    SettingsToggleRow(
++                        title: "Compact player bar",
++                        subtitle: "A smaller control bar that covers less of the picture.",
++                        isOn: $newvioCompact,
++                        accentColor: accentColor
++                    )
++                    .settingsLeaf(.pbIface, section: "Player interface")
++
++                    SettingsToggleRow(
++                        title: "Transparent player bar",
++                        subtitle: "Remove the panel behind the player controls.",
++                        isOn: $newvioClear,
++                        accentColor: accentColor
++                    )
++                    .settingsLeaf(.pbIface, section: "Player interface")
++
+                     SettingsToggleRow(
+                         title: L10n.string("player_show_finish_time", fallback: "Show estimated finish time"),
+                         subtitle: L10n.string("player_show_finish_time_subtitle", fallback: "Show when the current video is expected to finish in the player controls."),
+@@ -20976,7 +21098,7 @@ private struct AboutSettingsView: View {
                          title: L10n.string("release_update_check_now", fallback: "Check Now"),
                          subtitle: atvloadlyService.isEnabled
                              ? L10n.string("release_update_check_now_atvloadly_subtitle", fallback: "Check GitHub now and install a newer version with atvloadly")
@@ -82014,7 +82150,7 @@ index cb32fa42fb8027749b1e13050a67c4bcb28f5eca..d1f0a3dc5d49ed46390f433cf11d3c1c
                          value: releaseUpdateService.isChecking
                              ? L10n.string("atvloadly_status_checking", fallback: "Checking…")
                              : L10n.string("release_update_check_now_value", fallback: "Check"),
-@@ -20990,7 +21094,7 @@ private struct AboutSettingsView: View {
+@@ -20990,7 +21112,7 @@ private struct AboutSettingsView: View {
                  }
                  SettingsToggleRow(
                      title: L10n.string("release_update_check_toggle", fallback: "Check for Updates"),
@@ -82023,7 +82159,7 @@ index cb32fa42fb8027749b1e13050a67c4bcb28f5eca..d1f0a3dc5d49ed46390f433cf11d3c1c
                      isOn: Binding(
                          get: { releaseUpdateService.isEnabled },
                          set: {
-@@ -25119,25 +25223,24 @@ private struct SyncedAddonSettingsRow: View {
+@@ -25119,25 +25241,24 @@ private struct SyncedAddonSettingsRow: View {
              if let onConfigure {
                  AddonReorderButton(systemImage: "gearshape", disabled: false, action: onConfigure)
                      .accessibilityLabel(L10n.string("tvos_settings_addon_configure", fallback: "Configure"))
@@ -82059,7 +82195,7 @@ index cb32fa42fb8027749b1e13050a67c4bcb28f5eca..d1f0a3dc5d49ed46390f433cf11d3c1c
              }
          }
      }
-@@ -25165,7 +25268,7 @@ private struct SyncedAddonSettingsRow: View {
+@@ -25165,7 +25286,7 @@ private struct SyncedAddonSettingsRow: View {
                      Text(subtitle ?? addon.subtitle)
                          .font(.system(size: 16, weight: .medium))
                          .foregroundColor(.white.opacity(addon.isEnabled ? 0.56 : 0.36))
@@ -82068,7 +82204,7 @@ index cb32fa42fb8027749b1e13050a67c4bcb28f5eca..d1f0a3dc5d49ed46390f433cf11d3c1c
                  }
  
                  Spacer(minLength: 20)
-@@ -31525,17 +31628,18 @@ private struct AddonSettingsRow: View {
+@@ -31525,17 +31646,18 @@ private struct AddonSettingsRow: View {
          HStack(spacing: 14) {
              rowButton
  
@@ -82094,7 +82230,7 @@ index cb32fa42fb8027749b1e13050a67c4bcb28f5eca..d1f0a3dc5d49ed46390f433cf11d3c1c
              }
          }
      }
-@@ -31567,7 +31671,7 @@ private struct AddonSettingsRow: View {
+@@ -31567,7 +31689,7 @@ private struct AddonSettingsRow: View {
                      Text(addon.description)
                          .font(.system(size: 16, weight: .medium))
                          .foregroundColor(.white.opacity(addon.isInstalled ? 0.56 : 0.36))
@@ -82103,7 +82239,7 @@ index cb32fa42fb8027749b1e13050a67c4bcb28f5eca..d1f0a3dc5d49ed46390f433cf11d3c1c
                  }
  
                  Spacer(minLength: 20)
-@@ -32487,10 +32591,10 @@ private extension View {
+@@ -32487,10 +32609,10 @@ private extension View {
                  .environment(\.onGlassPanel, true)
                  .glassEffect(.regular, in: shape)
          } else {
@@ -82118,3 +82254,16 @@ index cb32fa42fb8027749b1e13050a67c4bcb28f5eca..d1f0a3dc5d49ed46390f433cf11d3c1c
          }
      }
  
+diff --git a/tvosApp/NuvioTV/Sources/ViewModels/PlayerViewModel.swift b/tvosApp/NuvioTV/Sources/ViewModels/PlayerViewModel.swift
+index 80f4c1270d5653c86c6de6d8c0da3d43a7bf02de..72dfc54eb34d74f5e4b45cf48e67f2d081997bd0 100644
+--- a/tvosApp/NuvioTV/Sources/ViewModels/PlayerViewModel.swift
++++ b/tvosApp/NuvioTV/Sources/ViewModels/PlayerViewModel.swift
+@@ -9749,7 +9749,7 @@ class PlayerViewModel: ObservableObject {
+             return
+         }
+         controlsHideTimer?.invalidate()
+-        let timeout = interval ?? (isTimelineFocused ? 5.0 : 10.0)
++        let timeout = min(interval ?? 4.0, 4.0)
+         controlsHideTimer = Timer.scheduledTimer(withTimeInterval: timeout, repeats: false) { [weak self] _ in
+             Task { @MainActor [weak self] in
+                 guard let self else { return }
