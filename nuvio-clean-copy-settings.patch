@@ -80382,7 +80382,7 @@ index 069e8c41a685e2e638296144972152d233bac97f..2653f2052ebe8d29d19a669ac37e2413
          if Thread.isMainThread {
              NotificationCenter.default.post(name: settingsChangedNotification, object: nil)
 diff --git a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
-index fdadec5e34952cd16edec5cabd20f4177db03e8d..f2f425a155b799c100f4879bbadda30b5365c9c1 100644
+index fdadec5e34952cd16edec5cabd20f4177db03e8d..a5cd6920450d3b1df710f032c203c9aa27450409 100644
 --- a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
 +++ b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
 @@ -6808,8 +6808,8 @@ private struct TVMainTabSettingsObserver: View {
@@ -80421,20 +80421,18 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..f2f425a155b799c100f4879bbadda30b
          .sheet(isPresented: $showingReauthSheet) {
              ReauthSheet(auth: authManager) {
                  syncManager.beginPostLoginSync()
-@@ -7907,6 +7914,8 @@ private struct TVMainTabView: View {
+@@ -7907,6 +7914,7 @@ private struct TVMainTabView: View {
  /// and closes to icons when focus returns to the content. In Settings it stays
  /// closed, as on desktop, because the Settings list sits right beside it.
  private struct TVNuvioRail: View {
 +    @State private var railShown = false
-+    @ObservedObject private var newvioMenu = NewvioReturn.shared
      let tabs: [TVTab]
      let selection: TVTab
      var focus: FocusState<TVTab?>.Binding
-@@ -8041,13 +8050,25 @@ private struct TVNuvioRail: View {
+@@ -8041,6 +8049,18 @@ private struct TVNuvioRail: View {
          // item, so from the top of a page it would not reach the sidebar. This
          // full-height strip is level with everything. It takes the focus and
          // passes it to the current section.
--        .disabled(isDisabled)
 +        .opacity(railShown || newvioLite ? 1 : 0.011)
 +        .offset(x: railShown || newvioLite ? 0 : -60)
 +        .task(id: hasFocus || entryStripFocused) {
@@ -80447,18 +80445,10 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..f2f425a155b799c100f4879bbadda30b
 +            guard !Task.isCancelled else { return }
 +            withAnimation(newvioLite ? nil : .easeOut(duration: 0.25)) { railShown = true }
 +        }
-+        .disabled(isDisabled || newvioMenu.holdMenu)
+         .disabled(isDisabled)
          .background(alignment: .leading) {
              Color.clear
-                 .frame(width: 64)
-                 .frame(maxHeight: .infinity)
-                 .contentShape(Rectangle())
--                .focusable(!hasFocus && !isDisabled)
-+                .focusable(!hasFocus && !isDisabled && !newvioMenu.holdMenu)
-                 .focused($entryStripFocused)
-                 .focusEffectDisabledIfAvailable()
-                 .accessibilityHidden(true)
-@@ -8062,15 +8083,26 @@ private struct TVNuvioRail: View {
+@@ -8062,15 +8082,26 @@ private struct TVNuvioRail: View {
          .frame(maxHeight: .infinity)
          // A solid panel with a hard edge, as on desktop: the page never shows
          // through the labels.
@@ -80488,7 +80478,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..f2f425a155b799c100f4879bbadda30b
              guard !isInside else { return }
              // Focus is briefly nowhere while it moves between rows, so only a
              // lasting exit closes the profile list and counts as leaving.
-@@ -9325,7 +9357,7 @@ private struct TVHomeSettingsObserver: View {
+@@ -9325,7 +9356,7 @@ private struct TVHomeSettingsObserver: View {
      @AppStorage(SettingsKey.smoothFocus) private var smoothFocus = true
      @AppStorage(SettingsKey.homeLayout) private var homeLayout = "Modern"
      @AppStorage(SettingsKey.tvAppPageAppearance) private var tvAppPageAppearance = TVAppHome.PageAppearance.light.rawValue
@@ -80497,7 +80487,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..f2f425a155b799c100f4879bbadda30b
      @AppStorage(SettingsKey.gridRows) private var storedGridRows = TVHomeGridLayout.defaultRows
      @AppStorage(SettingsKey.gridItemsPerRow) private var storedGridItemsPerRow = TVHomeGridLayout.defaultItemsPerRow
      private var gridRows: Int { TVHomeLayout.effectiveGridRows(storedGridRows, layout: homeLayout) }
-@@ -9458,6 +9490,8 @@ struct TVHomeView: View {
+@@ -9458,6 +9489,8 @@ struct TVHomeView: View {
      @State private var observedHomeSettings: TVHomeSettingsSnapshot?
      @State private var homeSettingsReadThrough = TVHomeSettingsReadThrough()
      @AppStorage(SettingsKey.ambientMode) private var ambientModeEnabled = false
@@ -80506,12 +80496,12 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..f2f425a155b799c100f4879bbadda30b
      @State private var ambientSlides: [AmbientModeOverlay.Slide] = []
      @Environment(\.scenePhase) private var scenePhase
      @Environment(\.cardAppearance) private var cardAppearance
-@@ -9806,17 +9840,45 @@ struct TVHomeView: View {
+@@ -9806,17 +9839,45 @@ struct TVHomeView: View {
                  Color.nuvioBackground(amoled: amoled, body: bodyColor)
                      .ignoresSafeArea()
              } else {
 +                if newvioLayout == "Modern" && !showsLoading {
-+                    NewvioMorphBackdrop(url: homeBackdropURL, full: false)
++                    NewvioMorphBackdrop(url: homeBackdropURL, full: focusedRowIndex == 0)
 +                } else {
                  HomeHeroBackdropView(
                      url: showsLoading
@@ -80553,140 +80543,13 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..f2f425a155b799c100f4879bbadda30b
              }
  
              // 3. Scrollable catalog rows overlay, with pinned Hero at the top
-@@ -10887,7 +10949,150 @@ struct TVHomeView: View {
-         }
+@@ -10888,6 +10949,23 @@ struct TVHomeView: View {
      }
  
-+    @State private var newvioAtSpotlight = true
-+    @State private var newvioDownReady = false
-+    @FocusState private var newvioDownFocused: Bool
-+
-+    private var newvioShowsSpotlight: Bool {
-+        newvioAtSpotlight && newvioLayout == "Modern" && collectionHome == nil
-+            && heroEnabled && !gridHeroItems.isEmpty
-+    }
-+
-+    /// The side menu is the only thing left to take focus while the pages swap,
-+    /// so it is closed off until the new page has it.
-+    private func newvioSwitch(toSpotlight: Bool) {
-+        NewvioReturn.shared.holdMenu = true
-+        DispatchQueue.main.async {
-+            withAnimation(.easeInOut(duration: 0.6)) { newvioAtSpotlight = toSpotlight }
-+            if toSpotlight { gridHeroFocusRequestGeneration += 1 }
-+        }
-+        if !toSpotlight { newvioFocusFirstRow() }
-+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { NewvioReturn.shared.holdMenu = false }
-+    }
-+
-+    /// Leaving the spotlight, ask for a card by name instead of leaving tvOS to pick,
-+    /// which lands on the side menu.
-+    private func newvioFocusFirstRow() {
-+        guard let section = visibleSections.first(where: { $0.hasContent && !$0.isLoadingPlaceholder }) else { return }
-+        let key: String
-+        if let saved = store.lastFocusedCardID, saved.hasPrefix("\(section.id)\u{1}") {
-+            key = saved
-+        } else if let folder = section.collectionFolders.first {
-+            key = TVHomeCardIdentity.folderKey(rowID: section.id, folder: folder)
-+        } else if let first = section.items.first {
-+            key = TVHomeCardIdentity.key(rowID: section.id, item: first)
-+        } else {
-+            return
-+        }
-+        // Twice: the row may still be coming back into view on the first try.
-+        for delay in [0.1, 0.45] {
-+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-+                guard !newvioAtSpotlight else { return }
-+                forceSetFocusedCardID(key)
-+            }
-+        }
-+    }
-+
-+    private var newvioSpotlight: some View {
-+        GeometryReader { proxy in
-+            // Whatever still sits above this page, pull the artwork up to the screen's top.
-+            let topGap = max(0, proxy.frame(in: .global).minY)
-+            VStack(spacing: 0) {
-+                TVGridHeroSlideshowView(
-+                    items: gridHeroItems,
-+                    isPlaybackAllowed: isActive && isEnabled && !isFullScreenOverlayPresented
-+                        && browsingSection == nil && !isProfileFocusPending,
-+                    repository: repository,
-+                    profileID: contentIdentity.profileId,
-+                    catalogRevision: contentIdentity.catalogRevision,
-+                    selectedIndex: $gridHeroIndex,
-+                    focusRequestGeneration: gridHeroFocusRequestGeneration,
-+                    shouldRequestInitialFocus: isActive,
-+                    onInitialFocusRequested: {},
-+                    onPlay: { meta in
-+                        playTitleFromHome(id: meta.id, type: meta.type, fromGridHero: true)
-+                    },
-+                    backdropBleed: max(0, (UIScreen.main.bounds.width - proxy.size.width) / 2),
-+                    onSelect: { meta in
-+                        navigateToDetailsFromHome(id: meta.id, type: meta.type)
-+                    }
-+                )
-+                Spacer(minLength: 0)
-+            }
-+            .offset(y: -topGap)
-+        }
-+        .ignoresSafeArea(edges: .vertical)
-+        .overlay(alignment: .bottom) {
-+            VStack(spacing: 6) {
-+                Text("Press down to browse")
-+                    .font(.system(size: 22, weight: .semibold))
-+                Image(systemName: "chevron.down")
-+                    .font(.system(size: 30, weight: .bold))
-+            }
-+            .foregroundColor(.white.opacity(0.85))
-+            .shadow(color: .black.opacity(0.6), radius: 6)
-+            .padding(.bottom, 36)
-+            // A full width target right under the buttons, so Down lands here
-+            // and not diagonally on the side menu.
-+            .frame(maxWidth: .infinity)
-+            .contentShape(Rectangle())
-+            .focusable(newvioDownReady)
-+            .focused($newvioDownFocused)
-+            .focusEffectDisabled()
-+            .ignoresSafeArea()
-+        }
-+        .onChange(of: newvioDownFocused) { _, focused in
-+            if focused && newvioAtSpotlight { newvioSwitch(toSpotlight: false) }
-+        }
-+        .onAppear {
-+            // Not at once, or it could take the first focus from Play.
-+            newvioDownReady = false
-+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { newvioDownReady = true }
-+        }
-+        .background(Color.black.ignoresSafeArea())
-+        .focusSection()
-+        .onMoveCommand { direction in
-+            guard direction == .down else { return }
-+            newvioSwitch(toSpotlight: false)
-+        }
-+        .transition(.opacity)
-+    }
-+
      var body: some View {
 +        newvioHome
-+            .onMoveCommand { direction in
-+                // Up from the first row returns to the spotlight.
-+                guard direction == .up, newvioLayout == "Modern" else { return }
-+                // Only an Up that moved nothing means the highlight is already at
-+                // the top. Arriving on the first row from below must not count.
-+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-+                    guard focusedRowIndex == 0, !newvioAtSpotlight,
-+                          Date().timeIntervalSince(NewvioReturn.shared.lastFocusMove) > 0.5 else { return }
-+                    newvioSwitch(toSpotlight: true)
-+                }
-+            }
-+            .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.didUpdateNotification)) { _ in
-+                NewvioReturn.shared.lastFocusMove = Date()
-+            }
-+            .opacity(newvioGrid || newvioShowsSpotlight ? 0 : 1)
-+            .disabled(newvioGrid || newvioShowsSpotlight)
-+            .overlay {
-+                if newvioShowsSpotlight { newvioSpotlight }
-+            }
++            .opacity(newvioGrid ? 0 : 1)
++            .disabled(newvioGrid)
 +            .overlay {
 +                if newvioGrid {
 +                    NewvioGridHome(sections: visibleSections) { meta, sectionId in
@@ -80704,7 +80567,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..f2f425a155b799c100f4879bbadda30b
  #if NUVIO_SIDEBAR_WATCHDOG
          let _ = TVHomeDebugTrace.recordHomeBodyEvaluation()
          let _ = TVHomeDebugTrace.sampleViewChanges("Home") { Self._printChanges() }
-@@ -20872,29 +21077,26 @@ struct TVHeroView: View {
+@@ -20872,29 +20950,26 @@ struct TVHeroView: View {
          // An AniList title's name under its logo: the logo shrinks and the description gives
          // up a line, so the name never has to be cut short in the hero's fixed height.
          let nameBelow = meta.logoUrl == nil ? nil : AniListMetaBuilder.nameUnderLogo(meta)
@@ -80740,7 +80603,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..f2f425a155b799c100f4879bbadda30b
                          .foregroundColor(.white.opacity(0.48))
                          .italic()
                          .lineSpacing(3)
-@@ -20903,7 +21105,9 @@ struct TVHeroView: View {
+@@ -20903,7 +20978,9 @@ struct TVHeroView: View {
                          .padding(.top, 4)
                  } else {
                      Text(description.wrappedEveryNWords(9))
@@ -80751,7 +80614,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..f2f425a155b799c100f4879bbadda30b
                          .foregroundColor(.white)
                          .lineSpacing(3)
                          .lineLimit(nameBelow == nil ? 4 : 3)
-@@ -22715,10 +22919,10 @@ struct TVHeroMetaLine: View {
+@@ -22715,10 +22792,10 @@ struct TVHeroMetaLine: View {
              episodeLine ?? meta.localizedTypeLabel,
              meta.genres?.first,
              episodeLine == nil ? formattedRuntime : nil,
@@ -80764,7 +80627,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..f2f425a155b799c100f4879bbadda30b
          let isEpisodeMode = episodeRatingsIdentifier != nil
          let episodeId = episodeRatingsIdentifier
          // Include the active profile and rating settings: catalog enrichment can add IDs, and
-@@ -22737,7 +22941,7 @@ struct TVHeroMetaLine: View {
+@@ -22737,7 +22814,7 @@ struct TVHeroMetaLine: View {
              return AddonRatingsService.cachedHeroRatings(for: meta)
          }()
          let cachedTitleFallback = homeHeroRatingsEnabled ? AddonRatingsService.cachedHeroRatings(for: meta) : nil
@@ -80773,7 +80636,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..f2f425a155b799c100f4879bbadda30b
              guard homeHeroRatingsEnabled else { return [] }
              if isEpisodeMode {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroEpisodeDisplayRatings(
-@@ -22750,6 +22954,7 @@ struct TVHeroMetaLine: View {
+@@ -22750,6 +22827,7 @@ struct TVHeroMetaLine: View {
                  return TvRatingBadge.badges(from: AddonRatingsService.heroDisplayRatings(for: meta, fetched: fetched ?? cached))
              }
          }()
@@ -80781,7 +80644,7 @@ index fdadec5e34952cd16edec5cabd20f4177db03e8d..f2f425a155b799c100f4879bbadda30b
          let ratingsPending = homeHeroRatingsEnabled && fetched == nil && cached == nil
          let primaryValues = values
          let showSecondLine = badge != nil || !ratingBadges.isEmpty || ratingsPending
-@@ -22965,3 +23170,177 @@ extension String {
+@@ -22965,3 +23043,177 @@ extension String {
          return lines.joined(separator: "\n")
      }
  }
@@ -81167,7 +81030,7 @@ index 8e5d7d5e8163571dfda89f075b1d510edf9367dd..dccd619c722cfe9e81125b15b2d0c9a2
                  with: .modifier(
                      active: LeavingScreenModifier(isLeaving: true),
 diff --git a/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift b/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
-index 64b11a461704bf7bb79e0ba62320c363ea018ab3..28abc0253a47c5950f3bc4374d62689069001b05 100644
+index 64b11a461704bf7bb79e0ba62320c363ea018ab3..84145aa57f3c1b05d1fffc937fa83359fb42aa57 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Components/PosterCard.swift
 @@ -104,7 +104,7 @@ enum AppPanelStyle {
@@ -81347,7 +81210,7 @@ index 64b11a461704bf7bb79e0ba62320c363ea018ab3..28abc0253a47c5950f3bc4374d626890
                      }
                  }
          } else {
-@@ -5409,3 +5443,134 @@ extension View {
+@@ -5409,3 +5443,130 @@ extension View {
          )
      }
  }
@@ -81469,10 +81332,6 @@ index 64b11a461704bf7bb79e0ba62320c363ea018ab3..28abc0253a47c5950f3bc4374d626890
 +@MainActor final class NewvioReturn: ObservableObject {
 +    static let shared = NewvioReturn()
 +    @Published var menuOpen = false
-+    /// True while Home swaps between the spotlight and the rows.
-+    @Published var holdMenu = false
-+    /// When the highlight last moved to a different item.
-+    var lastFocusMove = Date.distantPast
 +    @Published var returnRequest = 0
 +    var card: UUID?
 +
