@@ -80382,9 +80382,18 @@ index 069e8c41a685e2e638296144972152d233bac97f..2653f2052ebe8d29d19a669ac37e2413
          if Thread.isMainThread {
              NotificationCenter.default.post(name: settingsChangedNotification, object: nil)
 diff --git a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
-index fdadec5e34952cd16edec5cabd20f4177db03e8d..a5cd6920450d3b1df710f032c203c9aa27450409 100644
+index fdadec5e34952cd16edec5cabd20f4177db03e8d..2a0616abb4ac90d51935e8d55f99758f9e284dd3 100644
 --- a/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
 +++ b/tvosApp/NuvioTV/Sources/NuvioTVApp.swift
+@@ -4644,7 +4644,7 @@ struct ContentView: View {
+                         meta: meta,
+                         subtitle: subtitle,
+                         externalSubtitles: externalSubtitles,
+-                        resumeFrom: isActionPlaybackSession ? nil : (isTrailer ? resumeFrom : (resumeFrom ?? Self.resumePosition(for: meta, episode: currentEpisode))),
++                        resumeFrom: isActionPlaybackSession ? nil : (isTrailer ? resumeFrom : (NewvioStartOver.consume(meta.id) ? nil : (resumeFrom ?? Self.resumePosition(for: meta, episode: currentEpisode)))),
+                         httpHeaders: httpHeaders,
+                         origin: .details,
+                         customPlayer: player,
 @@ -6808,8 +6808,8 @@ private struct TVMainTabSettingsObserver: View {
      @AppStorage(SettingsKey.showCalendarTab) private var showCalendarTab = true
      @AppStorage(SettingsKey.showDownloadsTab) private var showDownloadsTab = true
@@ -81342,7 +81351,7 @@ index 64b11a461704bf7bb79e0ba62320c363ea018ab3..84145aa57f3c1b05d1fffc937fa83359
 +    }
 +}
 diff --git a/tvosApp/NuvioTV/Sources/UI/Details/DetailsScreen.swift b/tvosApp/NuvioTV/Sources/UI/Details/DetailsScreen.swift
-index a38a8304e4ca740897d766ecbfb81a44aedda7f4..67da9530d4caf359cab139747b66727220178363 100644
+index a38a8304e4ca740897d766ecbfb81a44aedda7f4..fc2da75223c5316fc1ccd137150396b8b9a29b31 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Details/DetailsScreen.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Details/DetailsScreen.swift
 @@ -5781,8 +5781,11 @@ struct TvDetailsContent: View {
@@ -81391,7 +81400,29 @@ index a38a8304e4ca740897d766ecbfb81a44aedda7f4..67da9530d4caf359cab139747b667272
      }
  
      private func handleTrailerReady() {
-@@ -6417,7 +6444,7 @@ struct TvDetailsContent: View {
+@@ -5829,11 +5856,21 @@ struct TvDetailsContent: View {
+                 ? L10n.string("details_play_hint_smart", fallback: "Plays the best link. Hold Select to choose a source manually.")
+                 : L10n.string("details_play_hint", fallback: "Starts playback or opens stream sources"),
+             onPlayClick: {
++                NewvioStartOver.cancel()
+                 handlePlayClick(playTarget: playTarget)
+             },
+             onPlayLongPress: canBypassPicker ? {
+                 handlePlayLongPress(playTarget: playTarget)
+             } : nil,
++            onStartOver: ContinueWatchingStore.resumePosition(
++                for: meta,
++                season: playTarget.episode?.season,
++                episode: playTarget.episode?.episode,
++                episodeId: playTarget.episode?.id
++            ) == nil ? nil : {
++                NewvioStartOver.request(meta.id)
++                handlePlayClick(playTarget: playTarget)
++            },
+             onShuffleClick: shuffleAction(meta: meta, episodes: episodes),
+             isShuffleOn: shuffleRevision >= 0 && EpisodeShuffle.shared.isActive(seriesID: meta.id),
+             onHostWatchParty: onHostWatchParty == nil ? nil : {
+@@ -6417,7 +6454,7 @@ struct TvDetailsContent: View {
              let playTarget = episodePresentation.playTarget
              let detailsPosterURL = detailsShowPoster ? posterURLString(for: meta) : nil
  
@@ -81400,7 +81431,7 @@ index a38a8304e4ca740897d766ecbfb81a44aedda7f4..67da9530d4caf359cab139747b667272
  
              GeometryReader { proxy in
                  let showsDetailsPoster = detailsPosterURL != nil && proxy.size.width >= 1280
-@@ -6484,6 +6511,7 @@ struct TvDetailsContent: View {
+@@ -6484,6 +6521,7 @@ struct TvDetailsContent: View {
  
                                      if showsDetailsPoster, let detailsPosterURL {
                                          TvDetailsPoster(urlString: detailsPosterURL, title: meta.name)
@@ -81408,7 +81439,7 @@ index a38a8304e4ca740897d766ecbfb81a44aedda7f4..67da9530d4caf359cab139747b667272
                                              .offset(y: -3)
                                      }
                                  }
-@@ -6517,7 +6545,7 @@ struct TvDetailsContent: View {
+@@ -6517,7 +6555,7 @@ struct TvDetailsContent: View {
                                              if hasParentalGuide {
                                                  TvDetailsParentalGuideSection(
                                                      warnings: uiState.parentalGuide,
@@ -81417,7 +81448,7 @@ index a38a8304e4ca740897d766ecbfb81a44aedda7f4..67da9530d4caf359cab139747b667272
                                                      entryLocked: focusedDetailsSection != .parentalGuide,
                                                      externalFocus: $parentalGuideFocus,
                                                      onBack: handleDetailsBack,
-@@ -6586,7 +6614,7 @@ struct TvDetailsContent: View {
+@@ -6586,7 +6624,7 @@ struct TvDetailsContent: View {
                                  }
                              }
                              // TV App starts at the safe-area edge like Home; other layouts keep Android TV's 56 pt inset.
@@ -81426,7 +81457,7 @@ index a38a8304e4ca740897d766ecbfb81a44aedda7f4..67da9530d4caf359cab139747b667272
                              .padding(.bottom, 96)
                              .frame(
                                  width: detailsWidth(
-@@ -7616,7 +7644,7 @@ struct TvDetailsContent: View {
+@@ -7616,7 +7654,7 @@ struct TvDetailsContent: View {
  
      // Give series more horizontal room so the episode cards aren't cramped.
      private func detailsWidth(_ proxy: GeometryProxy, hasEpisodes: Bool, showsPoster: Bool) -> CGFloat {
@@ -81435,7 +81466,39 @@ index a38a8304e4ca740897d766ecbfb81a44aedda7f4..67da9530d4caf359cab139747b667272
              return showsPoster
                  ? min(proxy.size.width, 1_864)
                  : (hasEpisodes ? proxy.size.width : min(proxy.size.width * 0.64, 1180))
-@@ -8167,7 +8195,7 @@ private struct TvDetailsActionRow: View {
+@@ -8120,8 +8158,21 @@ private struct TvDetailsLogo: View {
+ /// Identifies the action-row buttons so focus can be driven programmatically
+ /// (tvOS doesn't auto-focus the primary button when the details content swaps in
+ /// after the async load — see `TvDetailsContent`).
++/// A one-off "ignore the saved position" for the next play of a title. It lapses
++/// after a few minutes so a cancelled source picker can't affect a later play.
++enum NewvioStartOver {
++    private static var pending: (id: String, at: Date)?
++    static func request(_ id: String) { pending = (id, Date()) }
++    static func cancel() { pending = nil }
++    static func consume(_ id: String) -> Bool {
++        guard let p = pending, p.id == id else { return false }
++        pending = nil
++        return Date().timeIntervalSince(p.at) < 180
++    }
++}
++
+ private enum DetailsActionFocus: Hashable {
+-    case play, shuffle, party, watchlist, watched, rate, anilist, mal, kitsu, trailer
++    case play, startOver, shuffle, party, watchlist, watched, rate, anilist, mal, kitsu, trailer
+ }
+ 
+ private enum DetailsCastHeaderFocus: Hashable {
+@@ -8135,6 +8186,8 @@ private struct TvDetailsActionRow: View {
+     var playHint: String = L10n.string("details_play_hint", fallback: "Starts playback or opens stream sources")
+     let onPlayClick: () -> Void
+     var onPlayLongPress: (() -> Void)? = nil
++    /// Shown only when this title is partway watched.
++    var onStartOver: (() -> Void)? = nil
+     /// Series only: plays a random episode, and Up Next stays random.
+     var onShuffleClick: (() -> Void)? = nil
+     /// The series is playing in shuffle: the button turns it off.
+@@ -8167,7 +8220,7 @@ private struct TvDetailsActionRow: View {
      @AppStorage(SettingsKey.homeLayout) private var homeLayout = "Modern"
      @AppStorage(SettingsKey.detailsFocusedButtonTitle) private var focusedButtonTitle = DetailsActionButtonLook.focusedButtonTitleByDefault
  
@@ -81444,7 +81507,29 @@ index a38a8304e4ca740897d766ecbfb81a44aedda7f4..67da9530d4caf359cab139747b667272
  
      var body: some View {
          // TV App skips `GlassEffectContainer` (matching the hero slideshow) so moving focus
-@@ -8367,7 +8395,7 @@ private struct TvDetailsActionRow: View {
+@@ -8189,6 +8242,21 @@ private struct TvDetailsActionRow: View {
+                     onBack: onBack
+                 )
+ 
++                if let onStartOver {
++                    TvDetailsActionButton(
++                        title: "Start Over",
++                        systemName: "arrow.counterclockwise",
++                        accessibilityLabel: "Start Over",
++                        isPrimary: false,
++                        isTVApp: isTVApp,
++                        focus: focus,
++                        tag: .startOver,
++                        action: onStartOver,
++                        onFocus: onFocus,
++                        onBack: onBack
++                    )
++                }
++
+                 if let onShuffleClick {
+                     TvDetailsActionButton(
+                         title: isShuffleOn
+@@ -8367,7 +8435,7 @@ private struct TvDetailsActionRow: View {
              // were squeezed to an icon and "A…". The row may reach past the column's edge instead.
              .fixedSize(horizontal: true, vertical: false)
          }
@@ -81453,7 +81538,7 @@ index a38a8304e4ca740897d766ecbfb81a44aedda7f4..67da9530d4caf359cab139747b667272
          .focusSection()
          .onExitCommand {
              onBack?()
-@@ -9150,7 +9178,7 @@ enum DetailsActionButtonLook {
+@@ -9150,7 +9218,7 @@ enum DetailsActionButtonLook {
      /// TV App defaults the Details action buttons below the title/info block (matching its hero
      /// slideshow); other layouts default them above unless the user explicitly chooses otherwise.
      static func actionsBelowInfo(storedValue: Bool?, homeLayout: String) -> Bool {
@@ -81462,7 +81547,7 @@ index a38a8304e4ca740897d766ecbfb81a44aedda7f4..67da9530d4caf359cab139747b667272
      }
  }
  
-@@ -9250,7 +9278,9 @@ private struct TvDetailsSummary: View {
+@@ -9250,7 +9318,9 @@ private struct TvDetailsSummary: View {
                      .font(.appFont(size: isTVApp ? 24 : 30, weight: .regular))
                      .foregroundColor(isTVApp ? .white.opacity(0.75) : .white)
                      .lineSpacing(isTVApp ? 2 : 8)
@@ -81473,7 +81558,7 @@ index a38a8304e4ca740897d766ecbfb81a44aedda7f4..67da9530d4caf359cab139747b667272
                      .frame(maxWidth: isTVApp ? 720 : 960, alignment: .leading)
                      .padding(.bottom, isTVApp ? 16 : 24)
              }
-@@ -9862,8 +9892,10 @@ private struct TvDetailsRelatedRow: View {
+@@ -9862,8 +9932,10 @@ private struct TvDetailsRelatedRow: View {
  
      /// TV App's sizes are Home's only: this row keeps the Default sizes its step and strip assume.
      private var cardLayout: String { TVAppHome.isActive(homeLayout) ? "Modern" : homeLayout }
@@ -81544,10 +81629,18 @@ index b6b585dbcfb17d9f50e348076dcc867951dfec34..f438e81e93243ace715d47cfb657f81e
              VStack(alignment: .leading, spacing: 24) {
                  Text(L10n.string("library_title", fallback: "Library"))
 diff --git a/tvosApp/NuvioTV/Sources/UI/Player/PlayerControls.swift b/tvosApp/NuvioTV/Sources/UI/Player/PlayerControls.swift
-index a5f6c97e41363cf204eddc8716e859a763679a14..d9e752557fac513dc1a876ef3779ce69049e8d7f 100644
+index a5f6c97e41363cf204eddc8716e859a763679a14..628bc17c9718143de87764e16173439425ced995 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Player/PlayerControls.swift
 +++ b/tvosApp/NuvioTV/Sources/UI/Player/PlayerControls.swift
-@@ -69,6 +69,8 @@ private struct PlayerQuickMenuAnchorPreferenceKey: PreferenceKey {
+@@ -4,6 +4,7 @@ import AVKit
+ import CoreGraphics
+ 
+ enum PlayerControlFocus: Hashable {
++    case startOver
+     case liveMultiview
+     case livePrevChannel
+     case liveNextChannel
+@@ -69,6 +70,8 @@ private struct PlayerQuickMenuAnchorPreferenceKey: PreferenceKey {
  }
  
  struct PlayerControls: View {
@@ -81556,7 +81649,17 @@ index a5f6c97e41363cf204eddc8716e859a763679a14..d9e752557fac513dc1a876ef3779ce69
      @ObservedObject var viewModel: PlayerViewModel
      var didReportPlaybackStarted: Bool = false
      var isSkipSegmentFocused: Bool = false
-@@ -1603,7 +1605,7 @@ struct PlayerControls: View {
+@@ -1428,7 +1431,8 @@ struct PlayerControls: View {
+         let liveButtons: [PlayerControlFocus] = viewModel.canShowLiveChannelsPanel
+             ? [.liveMultiview, .livePrevChannel, .liveNextChannel, .liveChannels]
+             : []
+-        return liveButtons + availableTransportButtons.map(\.focusKey) + [.settings]
++        let startOver: [PlayerControlFocus] = viewModel.isLiveStream ? [] : [.startOver]
++        return liveButtons + availableTransportButtons.map(\.focusKey) + startOver + [.settings]
+     }
+ 
+     private var availableTransportButtons: [TVPlayerButton] {
+@@ -1603,7 +1607,7 @@ struct PlayerControls: View {
              }
  
              Text(viewModel.title)
@@ -81565,7 +81668,7 @@ index a5f6c97e41363cf204eddc8716e859a763679a14..d9e752557fac513dc1a876ef3779ce69
                  .foregroundColor(.white)
                  .lineLimit(1)
          }
-@@ -1628,7 +1630,7 @@ struct PlayerControls: View {
+@@ -1628,7 +1632,7 @@ struct PlayerControls: View {
      // MARK: - Bottom controls
  
      private var bottomControls: some View {
@@ -81574,7 +81677,7 @@ index a5f6c97e41363cf204eddc8716e859a763679a14..d9e752557fac513dc1a876ef3779ce69
              if !viewModel.isScrubbing {
                  HStack(alignment: .bottom, spacing: 24) {
                      playbackTitle
-@@ -1639,8 +1641,16 @@ struct PlayerControls: View {
+@@ -1639,8 +1643,16 @@ struct PlayerControls: View {
              }
              timelineBar
          }
@@ -81593,6 +81696,28 @@ index a5f6c97e41363cf204eddc8716e859a763679a14..d9e752557fac513dc1a876ef3779ce69
          .animation(.playerControls, value: viewModel.isScrubbing)
      }
  
+@@ -1704,6 +1716,21 @@ struct PlayerControls: View {
+                 transportButton(button)
+             }
+ 
++            if !viewModel.isLiveStream {
++                glassIconButton(
++                    size: 70,
++                    iconSize: 28,
++                    focusKey: .startOver,
++                    isFocused: focusedControl == .startOver
++                ) {
++                    viewModel.seek(to: 0)
++                } icon: {
++                    Image(systemName: "arrow.counterclockwise")
++                }
++                .accessibilityLabel("Start Over")
++                .id("start_over_button")
++            }
++
+             glassIconButton(
+                 size: 70,
+                 iconSize: 30,
 diff --git a/tvosApp/NuvioTV/Sources/UI/Player/PlayerSubtitleOverlay.swift b/tvosApp/NuvioTV/Sources/UI/Player/PlayerSubtitleOverlay.swift
 index cad3ef321f7e9628af4f15932ed0c4afb2d8182a..23040e001bb59867c8fbdd19ca764f957232781a 100644
 --- a/tvosApp/NuvioTV/Sources/UI/Player/PlayerSubtitleOverlay.swift
