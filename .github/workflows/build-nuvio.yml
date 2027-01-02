@@ -9,8 +9,6 @@ on:
         description: "Only save the source (no build)"
         type: boolean
         default: false
-  schedule:
-    - cron: "0 12 * * 1"
 
 permissions:
   contents: write
@@ -25,17 +23,11 @@ jobs:
         with:
           path: mine
 
-      - name: Find the newest release
-        id: latest
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: echo "tag=$(gh api repos/bobsupra/NuvioTVOS/releases/latest --jq .tag_name)" >> "$GITHUB_OUTPUT"
-
-      - name: Get the newest source
+      - name: Get the Nuvio source the patch was made for
         uses: actions/checkout@v4
         with:
           repository: bobsupra/NuvioTVOS
-          ref: ${{ steps.latest.outputs.tag }}
+          ref: tvos-beta-3.6.1
           fetch-depth: 0
           submodules: recursive
           path: app
